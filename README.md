@@ -1,1 +1,52 @@
-# dribble
+# CourtVision — AI Basketball Trainer
+
+Point your iPhone or iPad camera at yourself (and the hoop) and on-device computer vision turns your
+real dribbles, moves and shots into interactive drills and live stats. It's an installable web app
+(PWA) that runs in Safari, so there's nothing to download from the App Store. In Safari tap
+**Share › Add to Home Screen** to install it.
+
+All vision runs **on the device** with MediaPipe (BlazePose for the body, EfficientDet for the ball).
+No video leaves the phone, and stats are stored only in the browser.
+
+## Modes
+
+| Mode | Camera & setup | What the AI does |
+|---|---|---|
+| **Ball Handling: AR Targets** | Front camera, device propped on the floor, 6–9 ft away | Targets appear around your body on your off-hand side. You keep dribbling and tag them with the other hand. The app counts dribbles (from the ball, or from the hand's pumping motion when the ball is blurred) and tracks **eyes up %** from head tilt. Targets freeze if you stop dribbling. Hands switch at halftime. Gold targets and combos give bonus points. |
+| **Agility & Conditioning** | Front camera, full body in view | **Lateral Shuffle** (virtual cones), **Reaction Touch** (markers high, low and jump), and **Star Drill** (left, right, sprint up, jump cues, with a scale-based forward/back check). Tracks rep times and **vertical jump in inches**, calibrated from your height. |
+| **Shooting & Shot Science** | Rear camera on a tripod about 5 ft high, framing the hoop and the shooter | Tap the rim, then the floor below it. From then on it detects makes and misses automatically, using the rim-plane crossing plus net motion. It maps your spot on the floor to build a **live shot chart** and reconstructs the 3‑D flight to call out **release angle, release speed, arc, entry angle and vertical jump**. It also cuts every shot into an automatic **highlight reel**, which you can export as a video. Manual Make, Miss and Flip-last buttons let you correct any call. |
+| **Pro Workouts** | Per workout | You watch an animated demonstration with coaching cues and an optional coach voice, then perform the move. A picture-in-picture demo stays on screen while you work. When you finish you get a **letter grade** with a per-criterion breakdown and specific feedback. Workouts: Power Pound, Low Crossover, Defensive Slides, Form Shooting (set-point elbow, extension, follow-through hold, leg drive) and Power Jumps. |
+
+**Progression** comes from XP and levels, day streaks, a daily challenge (+150 XP), 12 badges, personal bests and session history.
+
+**Demo Mode.** Every drill can run without a camera, using a simulated athlete. It's handy for trying the app, or for coaches showing it to a team.
+
+## How the shot science works
+
+You make two taps: the rim centre, and the floor directly below it. The tripod height is known (Settings, 5 ft by default). From those, the app recovers the camera's horizon line and the hoop's depth (`src/analysis/court.ts`). That's enough to:
+
+- map the shooter's feet to court feet, which gives the shot chart and distance;
+- reconstruct the flight in 3‑D. Horizontal velocity in projectile motion is constant, so depth runs linearly from the shooter to the hoop. Each ball pixel then becomes a height, and a least-squares fit with gravity gives release velocity, angle, apex and entry angle.
+
+The tracker (`src/analysis/shot.ts`) finds the true release as the moment the ball leaves the wrists. A make is judged from the rim-plane crossing; a net-motion spike confirms it when the ball is too small or hidden at the rim.
+
+## Develop
+
+```bash
+npm install
+npm run dev      # https needed for the camera on a phone — use a tunnel or deploy
+npm test         # physics, shot tracking and workout-grading tests
+npm run build    # outputs dist/
+```
+
+`npm run dev` and `npm run build` copy the MediaPipe WASM and download the two models into
+`public/` on first run (`scripts/fetch-assets.mjs`).
+
+**Deploy.** It's a static site. `netlify.toml` is included: connect the repo to Netlify and it builds and deploys. Any HTTPS host works, because the camera requires HTTPS.
+
+## Tips for best tracking
+
+- Use good lighting, with no other people moving in the background.
+- Use a standard 10‑ft hoop with a net. A swishing net helps confirm makes.
+- For handling drills, look at the screen during the countdown. That sets your "eyes up" baseline.
+- For Form Shooting, stand side-on with your shooting arm toward the camera.

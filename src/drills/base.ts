@@ -1,0 +1,98 @@
+import type { Facing } from '../core/camera';
+import type { Frame, Pt, SessionSummary, StatLine } from '../core/types';
+
+export interface Hud {
+  big?: string;          // large centre-top number (score / reps)
+  bigLabel?: string;
+  timer?: string;
+  chips: { label: string; value: string; tone?: 'good' | 'bad' | 'warn' }[];
+  banner?: { text: string; tone: 'good' | 'bad' | 'warn' | 'info' } | null;
+}
+
+export interface SimHint { kind: 'reach' | 'move' | 'jump' | 'forward' | 'back' | 'center'; target?: Pt; hand?: 'left' | 'right' }
+
+export interface ActionButton { id: string; label: string; tone?: 'good' | 'bad' | 'plain'; onClick: () => void }
+
+export abstract class Drill {
+  abstract mode: SessionSummary['mode'];
+  abstract id: string;
+  abstract title: string;
+  abstract facing: Facing;
+  needsBall = false;
+  needsLegs = false;
+  /** Seconds; null = open-ended (athlete ends it). */
+  duration: number | null = 60;
+  elapsed = 0;
+  done = false;
+  score = 0;
+  /** Messages for the setup phase; returning null means ready for countdown. */
+  setupMessage(f: Frame): string | null { return f.pose ? null : 'Step into view so your whole upper body is on screen'; }
+  onCountdown(_f: Frame) {}
+  abstract update(f: Frame): void;
+  abstract render(g: CanvasRenderingContext2D, f: Frame): void;
+  abstract hud(f: Frame): Hud;
+  abstract stats(): StatLine[];
+  abstract metrics(): Record<string, number>;
+  summary(): SessionSummary {
+    return {
+      mode: this.mode, drill: this.id, title: this.title, date: Date.now(),
+      durationSec: Math.round(this.elapsed), score: Math.round(this.score), stats: this.stats(), metrics: this.metrics(),
+    };
+  }
+  simHint(): SimHint | null { return null; }
+  onTap(_p: Pt, _f: Frame | null): boolean { return false; }
+  buttons(): ActionButton[] { return []; }
+  dispose() {}
+}
+
+// ---------- drawing helpers ----------
+export function fmtTime(sec: number) {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function glowCircle(g: CanvasRenderingContext2D, p: Pt, r: number, color: string, fill = 0.25, lw = 4) {
+  g.save();
+  g.shadowColor = color; g.shadowBlur = r * 0.6;
+  g.strokeStyle = color; g.lineWidth = lw;
+  g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.stroke();
+  g.globalAlpha = fill; g.fillStyle = color; g.fill();
+  g.restore();
+}
+
+export function ringProgress(g: CanvasRenderingContext2D, p: Pt, r: number, frac: number, color: string, lw = 5) {
+  g.save();
+  g.strokeStyle = color; g.lineWidth = lw; g.lineCap = 'round';
+  g.beginPath(); g.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, frac))); g.stroke();
+  g.restore();
+}
+
+export function label(g: CanvasRenderingContext2D, text: string, p: Pt, size = 18, color = '#fff', align: CanvasTextAlign = 'center') {
+  g.save();
+  g.font = `800 ${size}px system-ui, -apple-system, sans-serif`;
+  g.textAlign = align; g.textBaseline = 'middle';
+  g.lineWidth = Math.max(3, size / 5); g.strokeStyle = 'rgba(0,0,0,0.65)';
+  g.strokeText(text, p.x, p.y);
+  g.fillStyle = color; g.fillText(text, p.x, p.y);
+  g.restore();
+}
+
+/** Floating "+100" style popups. */
+export class Popups {
+  items: { text: string; p: Pt; t: number; color: string }[] = [];
+  add(text: string, p: Pt, color = '#7CFFB2') { this.items.push({ text, p: { ...p }, t: 0, color }); }
+  draw(g: CanvasRenderingContext2D, dt: number) {
+    this.items = this.items.filter((i) => (i.t += dt) < 0.9);
+    for (const i of this.items) {
+      g.save(); g.globalAlpha = 1 - i.t / 0.9;
+      label(g, i.text, { x: i.p.x, y: i.p.y - i.t * 60 }, 26, i.color);
+      g.restore();
+    }
+  }
+}
+
+export const DIFF = {
+  rookie: { life: 4.2, size: 1.25, cones: 0.26 },
+  pro: { life: 3.0, size: 1.0, cones: 0.32 },
+  elite: { life: 2.1, size: 0.82, cones: 0.38 },
+};
