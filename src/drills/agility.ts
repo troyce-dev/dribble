@@ -2,8 +2,8 @@ import { Drill, DIFF, Popups, fmtTime, glowCircle, label, ringProgress, type Hud
 import type { Frame, Pt, StatLine } from '../core/types';
 import { L, clamp, handTip, hipMid, legsVisible, mean, median, shoulderWidth, torso, torsoVisible, ankleMid } from '../core/pose';
 import { JumpDetector } from '../analysis/jump';
-import { say, sfx } from '../core/audio';
-import { store } from '../core/storage';
+import { sfx } from '../core/audio';
+import type { Settings } from '../core/storage';
 
 export type AgilityKind = 'shuffle' | 'reaction' | 'star';
 
@@ -42,7 +42,7 @@ export class AgilityDrill extends Drill {
   private jump = new JumpDetector();
   private body = new BodyScale();
   private jumpsIn: number[] = [];
-  private diff = DIFF[store.settings.difficulty];
+  private diff = DIFF[this.cfg.difficulty];
   // shuffle
   private side: -1 | 1 = 1;
   private cueT = 0;
@@ -56,8 +56,8 @@ export class AgilityDrill extends Drill {
   private baseScale = 0;
   private baseX = 0;
 
-  constructor(public kind: AgilityKind, duration = 30) {
-    super();
+  constructor(public kind: AgilityKind, duration = 30, cfg?: Settings) {
+    super(cfg);
     this.duration = duration;
     this.id = `agility-${kind}`;
     this.title = AGILITY_INFO[kind].title;
@@ -95,7 +95,7 @@ export class AgilityDrill extends Drill {
     this.body.push(p);
     const ev = this.jump.update(p, f.t);
     if (ev) {
-      const ppi = this.body.pxPerIn(store.settings.heightIn);
+      const ppi = this.body.pxPerIn(this.cfg.heightIn);
       if (ppi > 0) {
         const inches = ev.heightPx / ppi;
         if (inches > 2) { this.jumpsIn.push(inches); this.popups.add(`${inches.toFixed(1)}" jump`, { x: f.w / 2, y: f.h * 0.2 }, '#FFD84D'); }
@@ -103,7 +103,7 @@ export class AgilityDrill extends Drill {
     }
     const hip = hipMid(p);
     if (this.kind === 'shuffle') {
-      if (!this.cueT) { this.cueT = f.t; say(this.side > 0 ? 'Go right' : 'Go left'); }
+      if (!this.cueT) { this.cueT = f.t; this.say(this.side > 0 ? 'Go right' : 'Go left'); }
       const cx = this.coneX(f, this.side);
       if ((this.side > 0 && hip.x > cx) || (this.side < 0 && hip.x < cx)) {
         this.rep(f, { x: cx, y: f.h * 0.75 });
@@ -126,7 +126,7 @@ export class AgilityDrill extends Drill {
       const y = type === 'jump' ? headY - tor * 1.25 : type === 'low' ? hip.y + tor * 0.55 : headY + (Math.random() * 1.6 - 0.6) * tor;
       this.marker = { p: { x: type === 'jump' ? hip.x : x, y: clamp(y, 70, f.h - 50) }, r: 0.33 * tor * this.diff.size, born: f.t, type };
       this.cueT = f.t;
-      if (type === 'jump') say('Jump!'); else if (type === 'low') say('Get low!');
+      if (type === 'jump') this.say('Jump!'); else if (type === 'low') this.say('Get low!');
       sfx.tick();
     }
     const m = this.marker;
@@ -150,7 +150,7 @@ export class AgilityDrill extends Drill {
       const opts: Cue[] = ['LEFT', 'RIGHT', 'FORWARD', 'JUMP'];
       this.cue = opts[Math.floor(Math.random() * opts.length)];
       this.cueT = f.t;
-      say(this.cue === 'FORWARD' ? 'Sprint up' : this.cue.toLowerCase(), true);
+      this.say(this.cue === 'FORWARD' ? 'Sprint up' : this.cue.toLowerCase(), true);
     }
     if (!this.cue) return;
     // On a mirrored selfie view, "LEFT" means screen-left.

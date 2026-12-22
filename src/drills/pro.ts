@@ -3,8 +3,7 @@ import type { Frame, SessionSummary, StatLine } from '../core/types';
 import { workoutById, type Analyzer, type Workout } from '../pro/workouts';
 import { drawDemo } from '../pro/demo';
 import { legsVisible } from '../core/pose';
-import { store } from '../core/storage';
-import { say } from '../core/audio';
+import type { Settings } from '../core/storage';
 
 export class ProDrill extends Drill {
   mode = 'pro' as const;
@@ -16,8 +15,8 @@ export class ProDrill extends Drill {
   private lastCue = '';
   private lastCueT = 0;
 
-  constructor(workoutId: string) {
-    super();
+  constructor(workoutId: string, cfg?: Settings) {
+    super(cfg);
     this.w = workoutById(workoutId);
     this.id = `pro-${this.w.id}`;
     this.title = this.w.name;
@@ -25,7 +24,7 @@ export class ProDrill extends Drill {
     this.duration = this.w.duration;
     this.needsLegs = this.w.needsLegs;
     this.needsBall = this.w.category === 'Handling';
-    this.an = this.w.analyzer(store.settings.hand, store.settings.heightIn);
+    this.an = this.w.analyzer(this.cfg.hand, this.cfg.heightIn);
   }
 
   setupMessage(f: Frame) {
@@ -38,7 +37,7 @@ export class ProDrill extends Drill {
     this.an.update(f);
     if (this.w.targetReps && this.an.reps() >= this.w.targetReps) this.done = true;
     const c = this.an.cue();
-    if (c && (c !== this.lastCue || f.t - this.lastCueT > 5000) && f.t - this.lastCueT > 2500) { say(c); this.lastCue = c; this.lastCueT = f.t; }
+    if (c && (c !== this.lastCue || f.t - this.lastCueT > 5000) && f.t - this.lastCueT > 2500) { this.say(c); this.lastCue = c; this.lastCueT = f.t; }
     this.score = this.an.reps() * 10;
   }
 
@@ -46,7 +45,7 @@ export class ProDrill extends Drill {
     const bw = Math.min(170, f.w * 0.34), bh = bw * 1.25;
     const box = { x: f.w - bw - 12, y: 120, w: bw, h: bh };
     g.save(); g.globalAlpha = 0.92;
-    drawDemo(g, this.w, this.elapsed, store.settings.hand, box, { caption: false });
+    drawDemo(g, this.w, this.elapsed, this.cfg.hand, box, { caption: false });
     g.restore();
     g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2; g.strokeRect(box.x, box.y, box.w, box.h);
     label(g, 'PRO', { x: box.x + 22, y: box.y + 14 }, 12, '#FF7A1A');

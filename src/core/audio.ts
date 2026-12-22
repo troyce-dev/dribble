@@ -37,7 +37,7 @@ export const sfx = {
 
 /** Spoken coaching. `priority` interrupts whatever is being said. */
 export function say(text: string, priority = false) {
-  if (!store.settings.voice || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined' || !store.settings.voice || !('speechSynthesis' in window)) return;
   const now = performance.now();
   if (!priority && (speechSynthesis.speaking || now - lastSpeech < 900)) return;
   if (priority) speechSynthesis.cancel();

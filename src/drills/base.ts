@@ -1,5 +1,7 @@
 import type { Facing } from '../core/camera';
 import type { Frame, Pt, SessionSummary, StatLine } from '../core/types';
+import { store, type Settings } from '../core/storage';
+import { say as speak } from '../core/audio';
 
 export interface Hud {
   big?: string;          // large centre-top number (score / reps)
@@ -9,7 +11,7 @@ export interface Hud {
   banner?: { text: string; tone: 'good' | 'bad' | 'warn' | 'info' } | null;
 }
 
-export interface SimHint { kind: 'reach' | 'move' | 'jump' | 'forward' | 'back' | 'center'; target?: Pt; hand?: 'left' | 'right' }
+export interface SimHint { kind: 'reach' | 'move' | 'jump' | 'forward' | 'back' | 'center' | 'race' | 'legs'; target?: Pt; hand?: 'left' | 'right' }
 
 export interface ActionButton { id: string; label: string; tone?: 'good' | 'bad' | 'plain'; onClick: () => void }
 
@@ -20,6 +22,16 @@ export abstract class Drill {
   abstract facing: Facing;
   needsBall = false;
   needsLegs = false;
+  /** How many athletes the camera must track. */
+  players = 1;
+  /** The athlete's profile settings (hand, height, difficulty…). */
+  cfg: Settings;
+  /** Prefix for spoken cues (used to tell players apart in head-to-head). */
+  voiceTag = '';
+  /** Set by head-to-head so only one side talks at a time. */
+  muted = false;
+  constructor(cfg?: Settings) { this.cfg = cfg ?? store.settings; }
+  protected say(text: string, priority = false) { if (!this.muted) speak(this.voiceTag ? `${this.voiceTag}, ${text}` : text, priority); }
   /** Seconds; null = open-ended (athlete ends it). */
   duration: number | null = 60;
   elapsed = 0;

@@ -21,6 +21,17 @@ No video leaves the phone, and stats are stored only in the browser.
 
 **Demo Mode.** Every drill can run without a camera, using a simulated athlete. It's handy for trying the app, or for coaches showing it to a team.
 
+## Games, players & competition
+
+- **🎮 Dribble Rush (endless arcade)** — keep dribbling and smash the buttons that pop up around you. Every 5 hits you level up and buttons appear faster and smaller (3.0 s → 0.65 s). No clock: miss one button and it's game over. The game tells you the level you reached and your record to beat.
+- **Floor Spot Race** — dribble side to side across the floor, stepping on point spots (10–50, gold 100). Each spot shows the hand you must be dribbling with (L/R), so you switch hands on the move. Finish fast for a time bonus.
+- **Between-the-Legs Timer** — counts every between-the-legs and times the gap between each one (fastest, average, per minute).
+- **Multiple players** — tap the avatar chip on Home to switch, add, edit or delete players. Each player keeps their own settings, history, XP, badges and bests. Old single-player data migrates automatically.
+- **🏆 Compete tab**
+  - *Head-to-Head*: two players side by side on one camera (landscape, ~10 ft back), each on half the screen. Race, Dribble Rush, AR Targets, Between-the-Legs, Shuffle or Reaction. The winner gets +100 XP.
+  - *Pass & Play tournament*: 2–8 players take turns on any drill (shooting and graded pro workouts included) over 1–3 rounds, with live standings.
+- **Pro player demo** — every Pro Workout has a slot for an NBA player's clip. Tap "Find an NBA demo on YouTube", paste the link (or pick a video from your device), and it plays above the animated breakdown. No NBA footage ships with the app; you choose the clip.
+
 ## How the shot science works
 
 You make two taps: the rim centre, and the floor directly below it. The tripod height is known (Settings, 5 ft by default). From those, the app recovers the camera's horizon line and the hoop's depth (`src/analysis/court.ts`). That's enough to:

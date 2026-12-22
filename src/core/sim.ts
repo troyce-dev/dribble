@@ -6,20 +6,119 @@ import type { Ball, Hand, Pt } from './types';
 import type { Drill, SimHint } from '../drills/base';
 import { buildFig, drawBall, drawFig, toLandmarks, type Fig, type P2 } from '../pro/figure';
 import { focalFromFov, G } from '../analysis/court';
-import { workoutById } from '../pro/workouts';
+import { workoutById, legsDemo } from '../pro/workouts';
 import { store } from './storage';
 
-export interface SimOut { pose: Pt[] | null; balls: Ball[]; netMotion: number }
+export interface SimOut { pose: Pt[] | null; poses?: Pt[][]; balls: Ball[]; netMotion: number }
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** One simulated front-camera athlete living in a horizontal region of the screen. */
+class Athlete {
+  hipX = 0; scaleK = 1; reach: P2 | null = null; jumpT = -10; lookDownUntil = 0; reachDelay = 0; lastTarget = '';
+  dribbleHand: Hand = 'right'; switchAt = 0; pendingHand: Hand | null = null;
+  constructor(public src: SimSource, public x0: number, public rw: number, public sizeK: number) {}
+
+  get s() { return this.src.h * 0.62 * this.scaleK * this.sizeK; }
+  get floorY() { return this.src.h * 0.93; }
+  /** Region centre in source pixels (the front camera image is mirrored on screen). */
+  get cx() { const c = this.x0 + this.rw / 2; return this.src.mirror ? this.src.w - c : c; }
+  place = (p: P2): P2 => ({ x: this.cx + p.x * this.s, y: this.floorY - p.y * this.s });
+  /** Point in this athlete's screen region -> body units. */
+  toBody(p: Pt): P2 {
+    const sx = p.x + this.x0;
+    const srcX = this.src.mirror ? this.src.w - sx : sx;
+    return { x: (srcX - this.cx) / this.s, y: (this.floorY - p.y) / this.s };
+  }
+  private retarget(sec: number, key: string, lo: number, hi: number) {
+    if (key !== this.lastTarget) { this.lastTarget = key; this.reachDelay = sec + rnd(lo, hi); }
+  }
+
+  step(sec: number, hint: SimHint | null, drill: Drill, live: boolean): { fig: Fig; headDrop: number } {
+    const approach = (cur: P2 | null, goal: P2, k: number): P2 => (cur ? { x: cur.x + (goal.x - cur.x) * k, y: cur.y + (goal.y - cur.y) * k } : { ...goal });
+    const mode = drill.mode;
+    const cfg = drill.cfg;
+    if (mode === 'pro') {
+      const w = workoutById((drill as any).w.id);
+      const jitter = 0.97 + 0.03 * Math.sin(sec * 0.7);
+      let fig = w.demo(sec * jitter, cfg.hand);
+      if (w.view === 'side' && cfg.hand === 'right') fig = swapSides(fig);
+      return { fig, headDrop: 0 };
+    }
+    if (drill.id === 'between-legs') {
+      const fig = legsDemo(sec * (0.9 + 0.15 * Math.sin(sec * 0.5)));
+      return { fig, headDrop: 0 };
+    }
+    if (drill.id === 'floor-race') {
+      // Start on the left of the region (mirror => athlete's right side is screen right).
+      if (!live) { const g = this.toBody({ x: this.rw * 0.08, y: 0 }).x; this.hipX += (g - this.hipX) * 0.2; }
+      const want: Hand = hint?.hand ?? cfg.hand;
+      if (want !== this.dribbleHand && this.pendingHand !== want) { this.pendingHand = want; this.switchAt = sec + rnd(0.15, 0.4); }
+      if (this.pendingHand && sec >= this.switchAt) { this.dribbleHand = this.pendingHand; this.pendingHand = null; }
+      let footL: P2 = { x: this.hipX + 0.13, y: 0.04 }, footR: P2 = { x: this.hipX - 0.13, y: 0.04 };
+      if (live && hint?.target) {
+        const tx = Math.max(-2, Math.min(2, this.toBody(hint.target).x));
+        const ty = this.toBody(hint.target).y;
+        const tgt = Math.abs(hint.target.x) > 5000 ? tx + Math.sign(tx - this.hipX) * 0.3 : tx;
+        this.hipX += Math.max(-0.0045, Math.min(0.0045, (tgt - this.hipX) * 0.15));
+        if (Math.abs(tx - this.hipX) < 0.16 && Math.abs(hint.target.x) < 5000) {
+          if (tx > this.hipX) footL = { x: tx, y: Math.min(0.04, ty) }; else footR = { x: tx, y: Math.min(0.04, ty) };
+        }
+      }
+      const P = 0.42, ph = (sec % P) / P;
+      const wy = 0.44 + 0.05 * Math.cos(2 * Math.PI * ph);
+      const by = 0.06 + 0.36 * Math.abs(Math.cos(Math.PI * ph));
+      const dx = this.dribbleHand === 'left' ? 0.24 : -0.24;
+      const guard: P2 = { x: -dx * 0.9, y: 0.6 };
+      const dr: P2 = { x: dx, y: wy };
+      const fig = buildFig({ hipX: this.hipX, crouch: 0.4, footL, footR,
+        wristL: this.dribbleHand === 'left' ? dr : guard, wristR: this.dribbleHand === 'right' ? dr : guard,
+        ball: { x: dx * 1.08, y: Math.min(by, wy - 0.06) }, ballR: 0.055 });
+      return { fig, headDrop: 0 };
+    }
+    if (mode === 'handling') {
+      const off: Hand = hint?.hand ?? 'left';
+      const dr: Hand = off === 'left' ? 'right' : 'left';
+      const P = 0.45, ph = (sec % P) / P;
+      const wy = 0.44 + 0.05 * Math.cos(2 * Math.PI * ph);
+      const by = 0.06 + 0.36 * Math.abs(Math.cos(Math.PI * ph));
+      const dx = dr === 'left' ? 0.24 : -0.24;
+      let offW: P2 = { x: off === 'left' ? 0.22 : -0.22, y: 0.62 };
+      this.retarget(sec, hint?.target ? `${Math.round(hint.target.x / 40)}:${Math.round(hint.target.y / 40)}` : '', 0.25, 0.7);
+      if (hint?.target && sec > this.reachDelay) offW = this.toBody(hint.target);
+      this.reach = approach(this.reach, offW, 0.09);
+      if (Math.random() < 0.002) this.lookDownUntil = sec + 0.8;
+      const headDrop = sec < this.lookDownUntil ? 1 : 0;
+      const fig = buildFig({ crouch: 0.45, feet: 0.15, wristL: off === 'left' ? this.reach : { x: dx, y: wy }, wristR: off === 'right' ? this.reach : { x: dx, y: wy }, ball: { x: dx * 1.08, y: Math.min(by, wy - 0.06) }, ballR: 0.055, headDrop });
+      return { fig, headDrop };
+    }
+    // agility
+    let goalX = 0, goalK = 1;
+    if (hint?.kind === 'move' && hint.target) goalX = this.toBody({ x: this.rw / 2 + hint.target.x * this.rw * 0.48, y: 0 }).x;
+    if (hint?.kind === 'forward') goalK = 1.45;
+    if (hint?.kind === 'jump' && sec - this.jumpT > 1.2) this.jumpT = sec + rnd(0.35, 0.6);
+    let wl: P2 = { x: 0.26, y: 0.5 }, wr: P2 = { x: -0.26, y: 0.5 };
+    this.retarget(sec, hint?.target ? `${Math.round(hint.target.x / 40)}:${Math.round(hint.target.y / 40)}` : hint?.kind ?? '', 0.3, 0.6);
+    if (hint?.kind === 'reach' && hint.target && sec > this.reachDelay) {
+      const b = this.toBody(hint.target);
+      goalX = b.x - Math.sign(b.x - this.hipX) * 0.18;
+      if (b.x > this.hipX) wl = { x: b.x - this.hipX, y: b.y }; else wr = { x: b.x - this.hipX, y: b.y };
+    }
+    this.hipX += Math.max(-0.016, Math.min(0.016, (goalX - this.hipX) * 0.12));
+    this.scaleK += (goalK - this.scaleK) * 0.06;
+    const jt = sec - this.jumpT;
+    const lift = jt > 0 && jt < 0.5 ? 0.22 * Math.sin((Math.PI * jt) / 0.5) : 0;
+    const crouch = (jt > -0.25 && jt < 0) || (jt > 0.5 && jt < 0.75) ? 0.4 : hint?.target && hint.target.y > this.src.h * 0.6 ? 0.6 : 0.25;
+    this.reach = approach(this.reach, wl, 0.2);
+    return { fig: buildFig({ hipX: this.hipX, crouch, lift, feet: 0.15, wristL: this.reach, wristR: wr }), headDrop: 0 };
+  }
+}
 
 export class SimSource {
   canvas = document.createElement('canvas');
   private g: CanvasRenderingContext2D;
   mirror: boolean;
-  // athlete state
-  private hipX = 0; private scaleK = 1; private reach: P2 | null = null;
-  private jumpT = -10; private lookDownUntil = 0; private reachDelay = 0; private lastTarget: string = '';
+  private athletes: { a: Athlete; drill: Drill }[] = [];
   // shooting state
   private shot = { phase: 'idle' as 'idle' | 'motion' | 'flight' | 'walk', t0: 0, X: 4, Z: 12, toX: 4, toZ: 12, made: false, err: { x: 0, z: 0 }, vh: 0, vv: 0, dirX: 0, dirZ: 0, rel: { X: 0, H: 0, Z: 0 }, T: 0, bounced: false, netT: -10 };
   private cam = { f: 0, cx: 0, cy: 0, zh: 34 };
@@ -31,6 +130,9 @@ export class SimSource {
     this.cam.f = focalFromFov(Math.max(w, h));
     this.cam.cx = w / 2; this.cam.cy = h / 2;
     this.newSpot(true);
+    const subs: Drill[] | undefined = (drill as any).subs;
+    if (subs) subs.forEach((d, i) => this.athletes.push({ a: new Athlete(this, (i * w) / 2, w / 2, Math.min(0.78, w / h / 1.6)), drill: d }));
+    else this.athletes.push({ a: new Athlete(this, 0, w, 1), drill });
   }
 
   get videoWidth() { return this.w; }
@@ -42,79 +144,23 @@ export class SimSource {
     return { rim: { x: cx / this.w, y: (cy - (f * 5) / zh) / this.h }, floor: { x: cx / this.w, y: (cy + (f * 5) / zh) / this.h } };
   }
 
-  // ------------------------------------------------------------ body placement (front views)
-  private get s() { return this.h * 0.62 * this.scaleK; }
-  private get floorY() { return this.h * 0.93; }
-  /** Body units -> source pixels. Front camera: athlete's left (+x) appears on image right. */
-  private place = (p: P2): P2 => ({ x: this.w / 2 + p.x * this.s, y: this.floorY - (p.y - 0) * this.s });
-  /** Screen point (mirrored display) -> body units. */
-  private screenToBody(p: Pt): P2 {
-    const srcX = this.mirror ? this.w - p.x : p.x;
-    return { x: (srcX - this.w / 2) / this.s, y: (this.floorY - p.y) / this.s };
-  }
-
-  step(t: number, hint: SimHint | null): SimOut {
+  step(t: number, hint: SimHint | null, live = true): SimOut {
     const sec = t / 1000;
-    const mode = this.drill.mode;
-    if (mode === 'shooting') return this.stepShooting(sec);
-    let fig: Fig;
-    let headDrop = 0;
-    if (mode === 'pro') {
-      const w = workoutById((this.drill as any).w.id);
-      const jitter = 0.97 + 0.03 * Math.sin(sec * 0.7);
-      fig = w.demo(sec * jitter, store.settings.hand);
-      if (w.view === 'side' && store.settings.hand === 'right') fig = swapSides(fig);
-    } else if (mode === 'handling') {
-      const off: Hand = hint?.hand ?? 'left';
-      const dr: Hand = off === 'left' ? 'right' : 'left';
-      const P = 0.45, ph = (sec % P) / P;
-      const wy = 0.44 + 0.05 * Math.cos(2 * Math.PI * ph);
-      const by = 0.06 + 0.36 * Math.abs(Math.cos(Math.PI * ph));
-      const dx = dr === 'left' ? 0.24 : -0.24;
-      let offW: P2 = { x: off === 'left' ? 0.22 : -0.22, y: 0.62 };
-      const key = hint?.target ? `${Math.round(hint.target.x / 40)}:${Math.round(hint.target.y / 40)}` : '';
-      if (key !== this.lastTarget) { this.lastTarget = key; this.reachDelay = sec + rnd(0.25, 0.7); }
-      if (hint?.target && sec > this.reachDelay) offW = this.screenToBody(hint.target);
-      this.reach = this.approach(this.reach, offW, 0.09);
-      if (Math.random() < 0.002) this.lookDownUntil = sec + 0.8;
-      headDrop = sec < this.lookDownUntil ? 1 : 0;
-      fig = buildFig({ crouch: 0.45, feet: 0.15, wristL: off === 'left' ? this.reach : { x: dx, y: wy }, wristR: off === 'right' ? this.reach : { x: dx, y: wy }, ball: { x: dx * 1.08, y: Math.min(by, wy - 0.06) }, ballR: 0.055, headDrop });
-    } else {
-      // agility
-      let goalX = 0, goalK = 1;
-      if (hint?.kind === 'move' && hint.target) goalX = this.screenToBody({ x: this.w / 2 + hint.target.x * this.w * 0.48, y: 0 }).x;
-      if (hint?.kind === 'forward') goalK = 1.45;
-      if (hint?.kind === 'jump' && sec - this.jumpT > 1.2) this.jumpT = sec + rnd(0.35, 0.6);
-      let wl: P2 = { x: 0.26, y: 0.5 }, wr: P2 = { x: -0.26, y: 0.5 };
-      const key = hint?.target ? `${Math.round(hint.target.x / 40)}:${Math.round(hint.target.y / 40)}` : hint?.kind ?? '';
-      if (key !== this.lastTarget) { this.lastTarget = key; this.reachDelay = sec + rnd(0.3, 0.6); }
-      if (hint?.kind === 'reach' && hint.target && sec > this.reachDelay) {
-        const b = this.screenToBody(hint.target);
-        goalX = b.x - Math.sign(b.x - this.hipX) * 0.18;
-        if (b.x > this.hipX) wl = { x: b.x - this.hipX, y: b.y }; else wr = { x: b.x - this.hipX, y: b.y };
-      }
-      this.hipX += Math.max(-0.016, Math.min(0.016, (goalX - this.hipX) * 0.12));
-      this.scaleK += (goalK - this.scaleK) * 0.06;
-      const jt = sec - this.jumpT;
-      const lift = jt > 0 && jt < 0.5 ? 0.22 * Math.sin((Math.PI * jt) / 0.5) : 0;
-      const crouch = (jt > -0.25 && jt < 0) || (jt > 0.5 && jt < 0.75) ? 0.4 : hint?.target && hint.target.y > this.h * 0.6 ? 0.6 : 0.25;
-      this.reach = this.approach(this.reach, wl, 0.2);
-      fig = buildFig({ hipX: this.hipX, crouch, lift, feet: 0.15, wristL: this.reach, wristR: wr });
-    }
+    if (this.drill.mode === 'shooting') return this.stepShooting(sec);
     this.drawGym();
-    const place = this.place;
-    this.g.fillStyle = 'rgba(0,0,0,0.25)';
-    this.g.beginPath(); this.g.ellipse(place({ x: (fig.aL.x + fig.aR.x) / 2, y: 0 }).x, this.floorY, this.s * 0.17, this.s * 0.03, 0, 0, Math.PI * 2); this.g.fill();
-    drawFig(this.g, fig, place, this.s);
-    const norm = (p: P2): Pt => { const q = place(p); return { x: q.x / this.w + rnd(-0.0015, 0.0015), y: q.y / this.h + rnd(-0.0015, 0.0015) }; };
-    const pose = toLandmarks(fig, norm, headDrop);
-    const balls: Ball[] = fig.ball ? [{ ...norm(fig.ball), r: (fig.ballR! * this.s) / Math.max(this.w, this.h), score: 0.8 }] : [];
-    return { pose, balls, netMotion: 0 };
-  }
-
-  private approach(cur: P2 | null, goal: P2, k: number): P2 {
-    if (!cur) return { ...goal };
-    return { x: cur.x + (goal.x - cur.x) * k, y: cur.y + (goal.y - cur.y) * k };
+    const poses: Pt[][] = [], balls: Ball[] = [];
+    for (const { a, drill } of this.athletes) {
+      const h = this.athletes.length > 1 ? (live ? drill.simHint() : null) : hint;
+      const { fig, headDrop } = a.step(sec, h, drill, live);
+      const place = a.place;
+      this.g.fillStyle = 'rgba(0,0,0,0.25)';
+      this.g.beginPath(); this.g.ellipse(place({ x: (fig.aL.x + fig.aR.x) / 2, y: 0 }).x, a.floorY, a.s * 0.17, a.s * 0.03, 0, 0, Math.PI * 2); this.g.fill();
+      drawFig(this.g, fig, place, a.s, '#ffffff', this.athletes.length > 1 && a.x0 > 0 ? '#1f6feb' : '#ff7a1a');
+      const norm = (p: P2): Pt => { const q = place(p); return { x: q.x / this.w + rnd(-0.0015, 0.0015), y: q.y / this.h + rnd(-0.0015, 0.0015) }; };
+      poses.push(toLandmarks(fig, norm, headDrop));
+      if (fig.ball) balls.push({ ...norm(fig.ball), r: (fig.ballR! * a.s) / Math.max(this.w, this.h), score: 0.8 });
+    }
+    return { pose: poses[0] ?? null, poses, balls, netMotion: 0 };
   }
 
   private drawGym() {

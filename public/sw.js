@@ -1,5 +1,5 @@
 // Offline cache: app shell + the (large) vision models and WASM, cached on first use.
-const CACHE = 'courtvision-v1';
+const CACHE = 'courtvision-v2';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])).then(() => self.skipWaiting()));
 });

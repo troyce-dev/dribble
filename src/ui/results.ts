@@ -10,9 +10,16 @@ export function showResults(s: SessionSummary, nav: { onHome: () => void; again:
   const bonus = checkChallenge(s);
   const lv = levelFor(store.data.xp);
   const screen = h('div.screen.nonav');
-  const title = s.mode === 'pro' ? 'Workout graded' : 'Session complete';
+  const title = s.drill === 'rush' ? 'Dribble Rush' : s.mode === 'pro' ? 'Workout graded' : 'Session complete';
 
-  const headline = s.grade
+  const prevBest = s.drill === 'rush' ? (s.metrics.rushLevel ?? 0) : 0;
+  const rushPrev = s.metrics.rushPrevBest ?? 0;
+  const isRecord = s.drill === 'rush' && prevBest > rushPrev;
+  const headline = s.drill === 'rush'
+    ? h('div.card', { style: { textAlign: 'center' } },
+        h('div.mute.small', {}, 'GAME OVER · YOU MADE IT TO'), h('div.grade', {}, `LEVEL ${prevBest}`),
+        h('div', { style: { fontWeight: 800, color: isRecord ? 'var(--good)' : 'var(--mute)', marginTop: '6px' } }, isRecord ? (rushPrev ? `🎉 NEW RECORD! (old best: Level ${rushPrev})` : '🎉 First record set — now beat it!') : `Your best: Level ${rushPrev} — try again!`))
+    : s.grade
     ? h('div.card', { style: { textAlign: 'center' } },
         h('div.mute.small', {}, 'YOUR GRADE'), h('div.grade', {}, s.grade.letter), h('div.mute', {}, `${s.grade.score}/100 vs. the pro reference`))
     : h('div.card', { style: { textAlign: 'center' } },

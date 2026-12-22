@@ -3,8 +3,8 @@ import type { Frame, Hand, Pt, StatLine } from '../core/types';
 import { L, clamp, handTip, mean, other, torso, torsoVisible } from '../core/pose';
 import { DribbleTracker } from '../analysis/dribble';
 import { HeadTracker } from '../analysis/head';
-import { say, sfx } from '../core/audio';
-import { store } from '../core/storage';
+import { sfx } from '../core/audio';
+import type { Settings } from '../core/storage';
 
 interface Target { p: Pt; r: number; born: number; life: number; gold: boolean; rel: { ang: number; rad: number } }
 
@@ -32,12 +32,12 @@ export class HandlingDrill extends Drill {
   private totalDribbles = 0;
   private warnT = 0;
   private flash = 0;
-  private diff = DIFF[store.settings.difficulty];
+  private diff = DIFF[this.cfg.difficulty];
 
-  constructor(duration = 60, public switchHands = true) {
-    super();
+  constructor(duration = 60, public switchHands = true, cfg?: Settings) {
+    super(cfg);
     this.duration = duration;
-    this.dribbleHand = store.settings.hand;
+    this.dribbleHand = this.cfg.hand;
     this.dribble = new DribbleTracker(this.dribbleHand);
   }
 
@@ -81,14 +81,14 @@ export class HandlingDrill extends Drill {
       this.dribble = new DribbleTracker(this.dribbleHand);
       this.dribble.lastDribbleT = f.t; // grace period
       this.target = null; this.nextSpawn = f.t + 1500;
-      say(`Switch hands! Dribble with your ${this.dribbleHand}.`, true);
+      this.say(`Switch hands! Dribble with your ${this.dribbleHand}.`, true);
       sfx.go();
     }
     const p = f.pose;
     if (!torsoVisible(p)) return;
     if (this.dribble.update(f)) this.score += 2;
     const eyesUp = this.head.update(p, f.t);
-    if (!eyesUp && f.t - this.warnT > 3500) { this.warnT = f.t; say('Eyes up!'); sfx.warn(); }
+    if (!eyesUp && f.t - this.warnT > 3500) { this.warnT = f.t; this.say('Eyes up!'); sfx.warn(); }
 
     const dribbling = this.dribble.isDribbling(f.t);
     if (!this.target) {
@@ -114,7 +114,7 @@ export class HandlingDrill extends Drill {
       this.score += pts;
       this.popups.add(`+${pts}`, tg.p, tg.gold ? '#FFD84D' : '#7CFFB2');
       sfx.hit();
-      if (this.combo > 0 && this.combo % 5 === 0) say(`${this.combo} combo!`);
+      if (this.combo > 0 && this.combo % 5 === 0) this.say(`${this.combo} combo!`);
       this.target = null; this.nextSpawn = f.t + 250;
       this.flash = 1;
     } else if (f.t - tg.born > tg.life) {

@@ -3,7 +3,7 @@ import type { Ball, Pt } from './types';
 
 const base = import.meta.env.BASE_URL;
 
-export interface Detections { pose: Pt[] | null; balls: Ball[] }
+export interface Detections { pose: Pt[] | null; poses?: Pt[][]; balls: Ball[] }
 
 /** On-device computer vision: BlazePose for the body, EfficientDet for the basketball. */
 export class Vision {
@@ -12,7 +12,9 @@ export class Vision {
   private lastTs = 0;
   delegate: 'GPU' | 'CPU' = 'GPU';
 
-  static async create(withBall: boolean, onProgress?: (msg: string) => void): Promise<Vision> {
+  numPoses = 1;
+
+  static async create(withBall: boolean, onProgress?: (msg: string) => void, numPoses = 1): Promise<Vision> {
     const v = new Vision();
     onProgress?.('Loading vision engine…');
     const fileset = await FilesetResolver.forVisionTasks(`${base}mediapipe/wasm`);
@@ -21,7 +23,7 @@ export class Vision {
       v.pose = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: `${base}models/pose_landmarker_lite.task`, delegate },
         runningMode: 'VIDEO',
-        numPoses: 1,
+        numPoses,
         minPoseDetectionConfidence: 0.5,
         minPosePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
@@ -37,6 +39,7 @@ export class Vision {
         });
       }
       v.delegate = delegate;
+      v.numPoses = numPoses;
     };
     try { await make('GPU'); } catch (e) { console.warn('GPU delegate failed, using CPU', e); await make('CPU'); }
     return v;
@@ -49,10 +52,9 @@ export class Vision {
     const w = (src as HTMLVideoElement).videoWidth || (src as HTMLCanvasElement).width;
     const h = (src as HTMLVideoElement).videoHeight || (src as HTMLCanvasElement).height;
     const res = this.pose.detectForVideo(src, this.ts(t));
-    const lm = res.landmarks?.[0];
-    const pose = lm ? lm.map((p) => ({ x: p.x, y: p.y, v: p.visibility ?? 1 })) : null;
+    const poses = (res.landmarks ?? []).map((lm) => lm.map((p) => ({ x: p.x, y: p.y, v: p.visibility ?? 1 })));
     const balls = ball ? this.detectBalls(src, t, w, h) : [];
-    return { pose, balls };
+    return { pose: poses[0] ?? null, poses, balls };
   }
 
   /** Ball detection on any image; returns normalized coordinates relative to that image. */

@@ -12,6 +12,9 @@ export interface Frame {
   h: number;          // canvas height (css px)
   /** Net-motion energy under the rim (shooting only), 0 when unavailable. */
   netMotion?: number;
+  /** All tracked athletes / balls (multi-player). */
+  poses?: Pt[][];
+  balls?: Ball[];
 }
 
 export type Hand = 'left' | 'right';
@@ -46,4 +49,6 @@ export interface SessionSummary {
   shots?: ShotRecord[];
   grade?: { letter: string; score: number; feedback: string[]; breakdown: { name: string; score: number; detail: string }[] };
   hasHighlights?: boolean;
+  /** Multiplayer context. */
+  versus?: { opponent: string; won: boolean; tie?: boolean };
 }

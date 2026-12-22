@@ -11,7 +11,9 @@ export interface Settings {
   skeleton: boolean;    // draw tracked skeleton overlay
 }
 
-interface Data {
+export interface Data {
+  id: string;
+  avatar: string;
   settings: Settings;
   history: SessionSummary[];
   xp: number;
@@ -20,32 +22,78 @@ interface Data {
   days: string[]; // ISO dates trained
   onboarded: boolean;
   challengeDone: string[]; // ISO dates the daily challenge was completed
+  wins: number;   // head-to-head / tournament wins
+  games: number;  // multiplayer games played
+}
+export type Profile = Data;
+
+interface Root { profiles: Record<string, Data>; order: string[]; activeId: string }
+
+const KEY = 'courtvision.v2';
+const OLD_KEY = 'courtvision.v1';
+export const AVATARS = ['🏀', '🔥', '⚡', '🦅', '🐐', '👑', '🚀', '🎯', '🦁', '🐺', '🌟', '💎'];
+const newId = () => Math.random().toString(36).slice(2, 9);
+export const defaultSettings = (): Settings => ({ name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, skeleton: true });
+const defaults = (over: Partial<Data> = {}): Data => ({
+  id: newId(), avatar: AVATARS[0], settings: defaultSettings(),
+  history: [], xp: 0, badges: {}, bests: {}, days: [], onboarded: false, challengeDone: [], wins: 0, games: 0, ...over,
+});
+function normalize(d: any): Data {
+  const def = defaults();
+  return { ...def, ...d, settings: { ...def.settings, ...(d?.settings ?? {}) } };
 }
 
-const KEY = 'courtvision.v1';
-const defaults = (): Data => ({
-  settings: { name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, skeleton: true },
-  history: [], xp: 0, badges: {}, bests: {}, days: [], onboarded: false, challengeDone: [],
-});
-
-function load(): Data {
+function load(): Root {
+  const fresh = (): Root => { const d = defaults(); return { profiles: { [d.id]: d }, order: [d.id], activeId: d.id }; };
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaults();
-    const d = JSON.parse(raw);
-    const def = defaults();
-    return { ...def, ...d, settings: { ...def.settings, ...d.settings } };
-  } catch { return defaults(); }
+    if (raw) {
+      const r = JSON.parse(raw) as Root;
+      for (const id of Object.keys(r.profiles)) r.profiles[id] = normalize({ ...r.profiles[id], id });
+      r.order = r.order.filter((id) => r.profiles[id]);
+      if (!r.order.length) return fresh();
+      if (!r.profiles[r.activeId]) r.activeId = r.order[0];
+      return r;
+    }
+    const old = localStorage.getItem(OLD_KEY); // migrate the single-profile format
+    if (old) { const d = normalize(JSON.parse(old)); d.id = newId(); return { profiles: { [d.id]: d }, order: [d.id], activeId: d.id }; }
+  } catch { /* corrupted: start over */ }
+  return fresh();
 }
 
 class Store {
-  data: Data = typeof localStorage !== 'undefined' ? load() : defaults();
+  root: Root = typeof localStorage !== 'undefined' ? load() : (() => { const d = defaults(); return { profiles: { [d.id]: d }, order: [d.id], activeId: d.id }; })();
+  /** The active profile. */
+  get data(): Data { return this.root.profiles[this.root.activeId]; }
   get settings() { return this.data.settings; }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* quota */ } }
+  get profiles(): Data[] { return this.root.order.map((id) => this.root.profiles[id]); }
+  profile(id: string) { return this.root.profiles[id]; }
+  save() { try { localStorage.setItem(KEY, JSON.stringify(this.root)); } catch { /* quota */ } }
   update(s: Partial<Settings>) { Object.assign(this.data.settings, s); this.save(); }
-  reset() { this.data = defaults(); this.save(); }
+  setActive(id: string) { if (this.root.profiles[id]) { this.root.activeId = id; this.save(); } }
+  addProfile(name: string, over: Partial<Settings> = {}): Data {
+    const used = new Set(this.profiles.map((p) => p.avatar));
+    const d = defaults({ avatar: AVATARS.find((a) => !used.has(a)) ?? AVATARS[this.profiles.length % AVATARS.length], onboarded: true });
+    d.settings = { ...this.settings, ...over, name };
+    this.root.profiles[d.id] = d; this.root.order.push(d.id); this.save();
+    return d;
+  }
+  removeProfile(id: string) {
+    if (this.root.order.length <= 1) return;
+    delete this.root.profiles[id];
+    this.root.order = this.root.order.filter((x) => x !== id);
+    if (this.root.activeId === id) this.root.activeId = this.root.order[0];
+    this.save();
+  }
+  /** Erase the active profile's stats (keeps name/settings). */
+  reset() {
+    const cur = this.data;
+    this.root.profiles[cur.id] = defaults({ id: cur.id, avatar: cur.avatar, settings: cur.settings, onboarded: true });
+    this.save();
+  }
 }
 export const store = new Store();
+export const displayName = (d: Data) => d.settings.name || 'Player';
 
 // ---------- Progression ----------
 export function levelFor(xp: number) {
@@ -70,6 +118,11 @@ export const BADGES: Badge[] = [
   { id: 'hops', name: 'Hops', desc: '20-inch vertical', icon: '🦘', test: (s) => (s.metrics.bestJump ?? 0) >= 20 },
   { id: 'grade', name: 'Honor Roll', desc: 'Earn an A in a Pro Workout', icon: '🅰️', test: (s) => (s.grade?.score ?? 0) >= 87 },
   { id: 'agile', name: 'Quick Feet', desc: '25 reps in an agility drill', icon: '👟', test: (s) => s.mode === 'agility' && (s.metrics.reps ?? 0) >= 25 },
+  { id: 'legs', name: 'Ankle Breaker', desc: '10+ between-the-legs, fastest under 0.6 s', icon: '🦵', test: (s) => (s.metrics.legs ?? 0) >= 10 && (s.metrics.fastestLegs ?? 9) > 0 && (s.metrics.fastestLegs ?? 9) < 0.6 },
+  { id: 'racer', name: 'Spot Racer', desc: 'Score 300+ in the Floor Spot Race', icon: '🏁', test: (s) => (s.metrics.racePoints ?? 0) >= 300 },
+  { id: 'switch', name: 'Two-Way Handle', desc: '8+ hand switches in one race', icon: '🔄', test: (s) => (s.metrics.switches ?? 0) >= 8 },
+  { id: 'rush10', name: 'Arcade Legend', desc: 'Reach level 10 in Dribble Rush', icon: '🎮', test: (s) => (s.metrics.rushLevel ?? 0) >= 10 },
+  { id: 'champ', name: 'Champion', desc: 'Win a head-to-head game', icon: '🏆', test: (s) => !!s.versus?.won },
   { id: 'streak3', name: 'Grinder', desc: 'Train 3 days in a row', icon: '📅', test: (_s, d) => streak(d.days) >= 3 },
   { id: 'streak7', name: 'Gym Rat', desc: 'Train 7 days in a row', icon: '🐀', test: (_s, d) => streak(d.days) >= 7 },
 ];
@@ -94,11 +147,15 @@ export const BEST_KEYS: Record<string, { label: string; unit: string; higher: bo
   bestStreak: { label: 'Longest make streak', unit: '', higher: true },
   bestJump: { label: 'Highest vertical', unit: 'in', higher: true },
   gradeScore: { label: 'Best workout grade', unit: '', higher: true },
+  rushLevel: { label: 'Dribble Rush best level', unit: '', higher: true },
+  racePoints: { label: 'Best spot-race score', unit: 'pts', higher: true },
+  raceTime: { label: 'Fastest spot race', unit: 's', higher: false },
+  legs: { label: 'Most between-the-legs', unit: '', higher: true },
+  fastestLegs: { label: 'Fastest between-the-legs', unit: 's', higher: false },
 };
 
 /** Records a finished session; returns XP earned, new badges and new personal bests. */
-export function recordSession(s: SessionSummary) {
-  const d = store.data;
+export function recordSession(s: SessionSummary, d: Data = store.data) {
   d.history.unshift(s);
   if (d.history.length > 200) d.history.length = 200;
   const today = iso(new Date(s.date));
@@ -137,6 +194,9 @@ export const CHALLENGES: Challenge[] = [
   { id: 'eyes90', text: 'Dribble with eyes up 90% of the time', launch: { mode: 'handling' }, test: (s) => s.mode === 'handling' && (s.metrics.eyesUp ?? 0) >= 90 && (s.metrics.dribbles ?? 0) >= 30 },
   { id: 'jump18', text: 'Record an 18-inch vertical', launch: { mode: 'pro', drill: 'jumps' }, test: (s) => (s.metrics.bestJump ?? 0) >= 18 },
   { id: 'combo10', text: 'Reach a 10x target combo', launch: { mode: 'handling' }, test: (s) => (s.metrics.bestCombo ?? 0) >= 10 },
+  { id: 'race300', text: 'Score 300 points in the Floor Spot Race', launch: { mode: 'handling', drill: 'race' }, test: (s) => (s.metrics.racePoints ?? 0) >= 300 },
+  { id: 'legs25', text: '25 between-the-legs dribbles in one session', launch: { mode: 'handling', drill: 'legs' }, test: (s) => (s.metrics.legs ?? 0) >= 25 },
+  { id: 'rush6', text: 'Reach level 6 in Dribble Rush', launch: { mode: 'handling', drill: 'rush' }, test: (s) => (s.metrics.rushLevel ?? 0) >= 6 },
   { id: 'formA', text: 'Get an A in Form Shooting', launch: { mode: 'pro', drill: 'form' }, test: (s) => s.drill === 'pro-form' && (s.grade?.score ?? 0) >= 87 },
 ];
 export function todaysChallenge(d = new Date()) {
@@ -145,12 +205,12 @@ export function todaysChallenge(d = new Date()) {
 }
 export const todayIso = () => iso(new Date());
 /** Awards the daily challenge bonus if this session completes it. */
-export function checkChallenge(s: SessionSummary): number {
+export function checkChallenge(s: SessionSummary, d: Data = store.data): number {
   const c = todaysChallenge();
   const today = todayIso();
-  if (store.data.challengeDone.includes(today) || !c.test(s)) return 0;
-  store.data.challengeDone.push(today);
-  store.data.xp += 150;
+  if (d.challengeDone.includes(today) || !c.test(s)) return 0;
+  d.challengeDone.push(today);
+  d.xp += 150;
   store.save();
   return 150;
 }
