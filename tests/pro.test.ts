@@ -51,3 +51,18 @@ describe('Grading discriminates poor execution', () => {
     expect(g.feedback.length).toBeGreaterThan(0);
   });
 });
+
+describe('Between-the-legs detector', () => {
+  it('does not count ordinary crossovers as between-the-legs', async () => {
+    const { BetweenLegsDetector } = await import('../src/analysis/hands');
+    const cross = WORKOUTS.find((x) => x.id === 'cross')!;
+    const det = new BetweenLegsDetector();
+    for (let t = 0; t < 20; t += 1 / 30) {
+      const fig = cross.demo(t, 'right');
+      const pose = toLandmarks(fig, (p) => ({ x: 200 - p.x * 560, y: 760 - p.y * 560, v: 0.99 }));
+      const ball = fig.ball ? { x: 200 - fig.ball.x * 560, y: 760 - fig.ball.y * 560, r: 30, score: 0.9 } : null;
+      det.update({ t: t * 1000 + 1000, dt: 1 / 30, pose, ball, w: 400, h: 800 });
+    }
+    expect(det.times.length).toBeLessThan(3);
+  });
+});

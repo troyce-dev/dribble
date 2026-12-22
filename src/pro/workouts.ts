@@ -4,6 +4,7 @@ import { DribbleTracker } from '../analysis/dribble';
 import { HeadTracker } from '../analysis/head';
 import { JumpDetector } from '../analysis/jump';
 import { CycleCounter } from '../analysis/cycles';
+import { BetweenLegsDetector } from '../analysis/hands';
 import { band, gradeCriteria, type Criterion } from '../analysis/grade';
 import { L, dist, elbowAngle, hipMid, kneeAngle, legsVisible, mean, median, shoulderWidth, std, torso, torsoVisible, wrist } from '../core/pose';
 import { BodyScale } from '../drills/agility';
@@ -65,6 +66,22 @@ function crossDemo(t: number): Fig {
     ? { x: 0.25 * side * (1 - 0.5 * sm(u)), y: 0.36 + 0.1 * u }
     : { x: 0.25 * side, y: 0.3 + 0.12 * (1 - u) });
   return buildFig({ crouch: 0.55, feet: 0.17, wristL: handAt(1), wristR: handAt(-1), ball: { x: bx, y: by }, ballR: 0.055 });
+}
+
+export function legsDemo(t: number): Fig {
+  const half = 0.7, k = Math.floor(t / half), u = (t % half) / half;
+  const from = k % 2 === 0 ? -1 : 1; // -1 = athlete's right side
+  // The ball travels low, through the gap between the feet, to the other hand.
+  const bx = 0.24 * from * (1 - 2 * sm(u));
+  const by = 0.08 + 0.26 * (2 * u - 1) ** 2;
+  const fwd = k % 2 === 0 ? 1 : -1; // alternate the lead foot
+  const handAt = (side: number) => (side === from
+    ? { x: 0.24 * side * (1 - 0.4 * sm(u)), y: 0.3 + 0.08 * u }
+    : { x: 0.25 * side, y: 0.26 + 0.1 * (1 - u) });
+  return buildFig({
+    crouch: 0.6, footL: { x: 0.22, y: fwd > 0 ? -0.03 : 0.05 }, footR: { x: -0.22, y: fwd > 0 ? 0.05 : -0.03 },
+    wristL: handAt(1), wristR: handAt(-1), ball: { x: bx, y: by }, ballR: 0.055,
+  });
 }
 
 function slideDemo(t: number): Fig {
@@ -204,6 +221,41 @@ class CrossAnalyzer implements Analyzer {
     ];
   }
   metrics() { return { crossovers: this.crosses, eyesUp: Math.round(this.head.pct) }; }
+}
+
+class LegsAnalyzer implements Analyzer {
+  det = new BetweenLegsDetector(); head = new HeadTracker(); knees: number[] = []; t0 = 0; t1 = 0;
+  update(f: Frame) {
+    const p = f.pose;
+    if (!torsoVisible(p)) return;
+    this.t0 ||= f.t; this.t1 = f.t;
+    this.det.update(f); this.head.update(p, f.t);
+    if (legsVisible(p)) this.knees.push(kneeAngle(p));
+  }
+  reps() { return this.det.times.length; }
+  cue() { if (this.head.down) return 'Eyes up!'; return this.det.stance ? null : 'Split your feet wider!'; }
+  private rate() { const s = (this.t1 - this.t0) / 1000; return s > 1 ? (this.reps() * 60) / s : 0; }
+  grade() {
+    const iv = this.det.intervals, avg = mean(iv), best = iv.length ? Math.min(...iv) : 0, k = median(this.knees);
+    const cv = iv.length > 3 ? std(iv) / avg : 1;
+    return gradeCriteria([
+      { name: 'Speed', weight: 3, score: iv.length ? band(avg, 0.35, 0.85, 0.7) : 0, detail: iv.length ? `${avg.toFixed(2)}s between legs (best ${best.toFixed(2)}s)` : 'none detected', tip: iv.length ? `Quicker through the legs — ${avg.toFixed(2)}s average, pros are under 0.8s.` : 'Split your stance wide and push the ball low between your feet.' },
+      { name: 'Volume', weight: 2, score: band(this.rate(), 35, 140, 30), detail: `${Math.round(this.rate())} per minute`, tip: 'Keep the ball moving — chain between-the-legs dribbles without pausing.' },
+      { name: 'Stance', weight: 2, score: this.knees.length ? band(k, 100, 140, 45) : 50, detail: `${Math.round(k)}° knee bend`, tip: `Sit lower in your split stance (${Math.round(k)}°, aim 100–140°).` },
+      { name: 'Eyes up', weight: 2, score: band(this.head.pct, 90, 100, 60), detail: `${Math.round(this.head.pct)}% eyes up`, tip: 'Keep your eyes on the screen — feel the ball between your legs.' },
+      { name: 'Rhythm', weight: 1, score: band(cv, 0, 0.2, 0.5), detail: `${Math.round(cv * 100)}% timing variation`, tip: 'Same rhythm every rep — think left-right-left, like a metronome.' },
+    ]);
+  }
+  stats(): StatLine[] {
+    const iv = this.det.intervals;
+    return [
+      { label: 'Between legs', value: String(this.reps()) },
+      { label: 'Avg time', value: iv.length ? `${mean(iv).toFixed(2)}s` : '—' },
+      { label: 'Fastest', value: iv.length ? `${Math.min(...iv).toFixed(2)}s` : '—' },
+      { label: 'Eyes up', value: `${Math.round(this.head.pct)}%` },
+    ];
+  }
+  metrics() { const iv = this.det.intervals; return { legs: this.reps(), fastestLegs: iv.length ? Math.min(...iv) : 0, avgLegs: mean(iv), eyesUp: Math.round(this.head.pct) }; }
 }
 
 class SlideAnalyzer implements Analyzer {
@@ -365,6 +417,12 @@ export const WORKOUTS: Workout[] = [
     blurb: 'Quick, low side-to-side crossovers below the knees.', setup: floorSetup, loop: 4.4,
     cues: [{ at: 0, text: 'Wide stance, sit low' }, { at: 1.5, text: 'Cross it LOW — below your knees' }, { at: 3, text: 'Snap it quick, eyes up' }],
     demo: (t) => crossDemo(t), analyzer: () => new CrossAnalyzer(),
+  },
+  {
+    id: 'legs', name: 'Between the Legs', category: 'Handling', facing: 'user', view: 'front', duration: 30, needsLegs: true,
+    blurb: 'Rapid between-the-legs dribbles from a split stance — timed rep by rep.', setup: floorSetup, loop: 2.8,
+    cues: [{ at: 0, text: 'Split stance — one foot forward' }, { at: 0.9, text: 'Push it LOW between your feet' }, { at: 1.8, text: 'Catch with the other hand, eyes up' }],
+    demo: (t) => legsDemo(t), analyzer: () => new LegsAnalyzer(),
   },
   {
     id: 'slides', name: 'Defensive Slides', category: 'Defense', facing: 'user', view: 'front', duration: 30, needsLegs: true,

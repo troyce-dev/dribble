@@ -5,19 +5,20 @@ import type { Vision } from '../core/vision';
 import { Court, focalFromFov } from '../analysis/court';
 import { ShotTracker, type ShotEvent } from '../analysis/shot';
 import { mean } from '../core/pose';
-import { say, sfx } from '../core/audio';
-import { store } from '../core/storage';
+import { sfx } from '../core/audio';
+import type { Settings } from '../core/storage';
 import { saveClip, type FrameRing } from '../core/highlights';
 import { drawMiniChart } from '../ui/shotchart';
 
 const CALIB_KEY = 'courtvision.calib';
 interface Calib { rim: Pt; floor: Pt } // normalized source coords
 
-export type ShootingKind = 'free' | 'spot25' | 'timed5';
+export type ShootingKind = 'free' | 'spot25' | 'timed5' | 'timed2';
 export const SHOOTING_INFO: Record<ShootingKind, { title: string; desc: string }> = {
   free: { title: 'Free Shoot', desc: 'Shoot from anywhere. End whenever you like.' },
   spot25: { title: '25-Shot Challenge', desc: 'Move around the arc — 25 attempts, chase your best %.' },
   timed5: { title: '5-Minute Workout', desc: 'Get up as many quality shots as you can in five minutes.' },
+  timed2: { title: '2-Minute Shootout', desc: 'Most makes in two minutes wins — great for taking turns.' },
 };
 
 /**
@@ -104,11 +105,11 @@ export class ShootingDrill extends Drill {
   maxShots: number | null = null;
   presetCalib: Calib | null = null;
 
-  constructor(public kind: ShootingKind = 'free') {
-    super();
+  constructor(public kind: ShootingKind = 'free', cfg?: Settings) {
+    super(cfg);
     this.id = `shooting-${kind}`;
     this.title = SHOOTING_INFO[kind].title;
-    this.duration = kind === 'timed5' ? 300 : null;
+    this.duration = kind === 'timed5' ? 300 : kind === 'timed2' ? 120 : null;
     this.maxShots = kind === 'spot25' ? 25 : null;
     this.tracker = new ShotTracker(() => this.court());
     try { const c = localStorage.getItem(CALIB_KEY); if (c) this.savedCalib = JSON.parse(c); } catch { /* none */ }
@@ -124,7 +125,7 @@ export class ShootingDrill extends Drill {
     const floor = vp.toScreen(this.calib.floor.x, this.calib.floor.y);
     const c = vp.toScreen(0.5, 0.5);
     const f = focalFromFov(Math.max(this.srcSize.w, this.srcSize.h)) * vp.scale;
-    return new Court(rim, { x: rim.x, y: floor.y }, c, f, store.settings.camHeightFt);
+    return new Court(rim, { x: rim.x, y: floor.y }, c, f, this.cfg.camHeightFt, this.cfg.hoopFt);
   }
 
   useSaved() { if (this.savedCalib) { this.calib = this.savedCalib; this.calibStep = 2; } }
@@ -141,7 +142,7 @@ export class ShootingDrill extends Drill {
     if (!this.vp || this.calibStep === 2) return false;
     const n = this.vp.toNorm(p);
     if (this.calibStep === 0) { this.pending.rim = n; this.calibStep = 1; sfx.tick(); return true; }
-    if (n.y <= (this.pending.rim?.y ?? 0) + 0.02) { say('Tap below the rim, on the floor.'); return true; }
+    if (n.y <= (this.pending.rim?.y ?? 0) + 0.02) { this.say('Tap below the rim, on the floor.'); return true; }
     this.pending.floor = n;
     this.calib = this.pending as Calib;
     this.calibStep = 2;
@@ -217,7 +218,7 @@ export class ShootingDrill extends Drill {
     if (m && m.releaseAngle < 43 && !ev.made) parts.push('Get more arc');
     if (m && m.releaseAngle > 60) parts.push('A little flatter');
     if (this.streak >= 3 && ev.made) parts.push(`${this.streak} straight`);
-    say(parts.join('. '), true);
+    this.say(parts.join('. '), true);
     // Highlight clip
     if (this.ring) {
       const dist = rec.distanceFt ? `${Math.round(rec.distanceFt)} ft` : '';

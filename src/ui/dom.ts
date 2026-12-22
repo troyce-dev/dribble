@@ -1,3 +1,6 @@
+import { isKid } from '../core/kids';
+import { store } from '../core/storage';
+
 /** Tiny DOM helpers: h('div.card', {onclick}, children) */
 type Child = Node | string | number | null | undefined | false;
 export function h<K extends keyof HTMLElementTagNameMap>(sel: string, attrs: Record<string, any> = {}, ...kids: (Child | Child[])[]): HTMLElementTagNameMap[K] {
@@ -23,6 +26,7 @@ export function mount(el: HTMLElement, onLeave?: () => void) {
   cleanup?.();
   cleanup = onLeave ?? null;
   const app = document.getElementById('app')!;
+  document.body.classList.toggle('kid', isKid(store.settings));
   app.replaceChildren(el);
   window.scrollTo(0, 0);
 }

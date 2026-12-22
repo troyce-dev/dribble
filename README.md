@@ -21,6 +21,25 @@ No video leaves the phone, and stats are stored only in the browser.
 
 **Demo Mode.** Every drill can run without a camera, using a simulated athlete. It's handy for trying the app, or for coaches showing it to a team.
 
+## Games, players & competition
+
+- **⭐ Skill Challenge** — inside-out, crossover, between the legs, behind the back and figure eights, back to back. Each move shows three numbered open green rings around your body; take the ball through 1, 2, 3 in order. 10 points a ring, +20 for a clean rep. A short demo plays before each move, and any move can be practiced on its own.
+  - Rings are defined in 3-D body space (`src/pro/moves.ts`) and turn with you, so inside-out works from a sideways angle.
+  - If the ball blurs out or goes behind you, ring 2 is credited when it reappears in ring 3 within 0.7 s. Between the legs also needs split feet.
+- **🎮 Dribble Rush (endless arcade)** — keep dribbling and smash the buttons that pop up around you. Every 5 hits you level up and buttons appear faster and smaller (3.0 s → 0.65 s). No clock: miss one button and it's game over. The game tells you the level you reached and your record to beat.
+- **🧒 Kid Mode** — pick an age when you add a player. All the age settings are in `src/core/kids.ts`.
+  - *Ages 5–8*: Rookie, bigger rings, more time between them, 3 lives in Dribble Rush, a three-move Skill Challenge (simple dribble, crossover, inside-out), either hand in the race, no "eyes up" penalty, 8 ft hoop, instructions read aloud.
+  - *Ages 9–12*: Rookie, some extra time, 3 lives, all five moves.
+  - Both get simpler screens, bigger buttons and daily goals sized for their age. When ages are mixed, the youngest player sets the format; each player keeps their own ring size and timing.
+- **Hoop height** — 6 to 10 ft, in Settings. Shot angles and floor spots use it.
+- **Floor Spot Race** — dribble side to side across the floor, stepping on point spots (10–50, gold 100). Each spot shows the hand you must be dribbling with (L/R), so you switch hands on the move. Finish fast for a time bonus.
+- **Between-the-Legs Timer** — counts every between-the-legs and times the gap between each one (fastest, average, per minute).
+- **Multiple players** — tap the avatar chip on Home to switch, add, edit or delete players. Each player keeps their own settings, history, XP, badges and bests. Old single-player data migrates automatically.
+- **🏆 Compete tab**
+  - *Head-to-Head*: two players side by side on one camera (landscape, ~10 ft back), each on half the screen. Race, Dribble Rush, AR Targets, Between-the-Legs, Shuffle or Reaction. The winner gets +100 XP.
+  - *Pass & Play tournament*: 2–8 players take turns on any drill (shooting and graded pro workouts included) over 1–3 rounds, with live standings.
+- **Built-in demos** — a drawn 3-D player demonstrates every dribble move, with slow motion, a side angle and either hand. No videos to find or link.
+
 ## How the shot science works
 
 You make two taps: the rim centre, and the floor directly below it. The tripod height is known (Settings, 5 ft by default). From those, the app recovers the camera's horizon line and the hoop's depth (`src/analysis/court.ts`). That's enough to:

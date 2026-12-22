@@ -11,10 +11,17 @@ import { BONES } from '../core/pose';
 import type { Ball, Frame, Pt } from '../core/types';
 import { showResults } from './results';
 import { store } from '../core/storage';
+import { isKid } from '../core/kids';
 
-export interface SessionOpts { demo: boolean; onExit: () => void; again: () => void }
+export interface SessionOpts {
+  demo: boolean; onExit: () => void; again: () => void;
+  /** Multiplayer flows take over the results screen. */
+  onComplete?: (drill: Drill) => void;
+  /** Optional banner shown during the session (e.g. whose turn it is). */
+  banner?: string;
+}
 
-let visionCache: { v: Vision; ball: boolean } | null = null;
+let visionCache: { v: Vision; ball: boolean; poses: number } | null = null;
 
 export async function runSession(drill: Drill, opts: SessionOpts) {
   const canvas = h('canvas') as HTMLCanvasElement;
@@ -27,7 +34,8 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
   const cdEl = h('div.countdown', { style: { display: 'none' } });
   const actionsEl = h('div.actions');
   const loading = h('div.loading', {}, h('div', {}, h('div.spinner'), h('div', { id: 'loadmsg' }, 'Starting camera…'), h('div.mute.small', { style: { marginTop: '8px' } }, 'Everything runs on your device — no video leaves it.')));
-  const root = h('div.session', {}, canvas, h('div.hud-top', {}, closeBtn, scoreEl, timerEl), chipsEl, msgEl, cdEl, actionsEl, opts.demo ? h('div.demo-tag', {}, 'DEMO MODE · SIMULATED ATHLETE') : null, loading);
+  const root = h('div.session', {}, canvas, h('div.hud-top', {}, closeBtn, scoreEl, timerEl), chipsEl, msgEl, cdEl, actionsEl, opts.demo ? h('div.demo-tag', {}, drill.players > 1 ? 'DEMO MODE · SIMULATED ATHLETES' : 'DEMO MODE · SIMULATED ATHLETE') : null,
+    opts.banner ? h('div.turn-tag', {}, opts.banner) : null, loading);
 
   let running = true;
   let video: HTMLVideoElement | null = null;
@@ -60,7 +68,9 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
       sim = new SimSource(drill, Math.round(cw), Math.round(ch));
     } else {
       const ball = drill.needsBall;
-      const vp = visionCache && (visionCache.ball || !ball) ? Promise.resolve(visionCache.v) : Vision.create(ball, setLoad).then((v) => { visionCache?.v.close(); visionCache = { v, ball }; return v; });
+      const np = drill.players;
+      const vp = visionCache && (visionCache.ball || !ball) && visionCache.poses === np ? Promise.resolve(visionCache.v)
+        : Vision.create(ball, setLoad, np).then((v) => { visionCache?.v.close(); visionCache = { v, ball, poses: np }; return v; });
       [video, vision] = await Promise.all([openCamera(drill.facing), vp]);
     }
   } catch (e: any) {
@@ -110,10 +120,11 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     actionsEl.replaceChildren(...bs.map((b) => h(`button.${b.tone ?? 'plain'}`, { onClick: () => { b.onClick(); renderButtons(true); } }, b.label)));
   }
 
-  function toScreen(d: Detections): { pose: Pt[] | null; balls: Ball[] } {
-    const pose = d.pose ? d.pose.map((p) => ({ ...vp.toScreen(p.x, p.y), v: p.v })) : null;
+  function toScreen(d: Detections): { pose: Pt[] | null; poses: Pt[][]; balls: Ball[] } {
+    const map = (pp: Pt[]) => pp.map((p) => ({ ...vp.toScreen(p.x, p.y), v: p.v }));
+    const poses = (d.poses ?? (d.pose ? [d.pose] : [])).map(map);
     const balls = d.balls.map((b) => ({ ...vp.toScreen(b.x, b.y), r: vp.len(b.r * Math.max(srcW, srcH)), score: b.score }));
-    return { pose, balls };
+    return { pose: poses[0] ?? null, poses, balls };
   }
 
   function loop() {
@@ -126,14 +137,14 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     // ---- detect
     let extraBalls: Ball[] = [];
     if (sim) {
-      const out = sim.step(t, phase === 'run' ? drill.simHint() : null);
-      det = { pose: out.pose, balls: out.balls };
+      const out = sim.step(t, phase === 'run' ? drill.simHint() : null, phase === 'run');
+      det = { pose: out.pose, poses: out.poses, balls: out.balls };
       netMotion = out.netMotion;
     } else if (video && vision && video.currentTime !== lastVideoTime && video.readyState >= 2) {
       lastVideoTime = video.currentTime;
       // Ball detection alternates: full frame on even frames, zoomed hoop region (shooting) on odd ones.
       const shoot = drill instanceof ShootingDrill && drill.calibrated;
-      const wantBall = drill.needsBall && (frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
+      const wantBall = drill.needsBall && (drill.trackBallClosely || frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
       try {
         det = vision.detect(video, t, wantBall);
         if (shoot) {
@@ -146,13 +157,13 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     let ball: Ball | null = null;
     if (drill instanceof ShootingDrill) ball = drill.chooseBall([...s.balls, ...extraBalls]);
     else ball = s.balls.sort((a, b) => b.score - a.score)[0] ?? null;
-    const f: Frame = { t, dt, pose: s.pose, ball, w: cw, h: ch, netMotion };
+    const f: Frame = { t, dt, pose: s.pose, ball, w: cw, h: ch, netMotion, poses: s.poses, balls: s.balls };
     last = f;
 
     // ---- draw camera
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
     vp.draw(g, sim ? sim.canvas : video!);
-    if (store.settings.skeleton && f.pose && drill.mode !== 'shooting') drawSkeleton(g, f.pose);
+    if (store.settings.skeleton && drill.mode !== 'shooting') for (const p of s.poses) drawSkeleton(g, p);
 
     // ---- phases
     if (phase === 'setup') {
@@ -196,10 +207,11 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
 
   function finish() {
     const summary = drill.summary();
-    say('Workout complete.', true);
+    say(isKid(drill.cfg) ? 'Great job!' : 'Workout complete.', true);
     sfx.go();
     stop();
-    showResults(summary, { onHome: opts.onExit, again: opts.again, demo: opts.demo });
+    if (opts.onComplete) opts.onComplete(drill);
+    else showResults(summary, { onHome: opts.onExit, again: opts.again, demo: opts.demo });
   }
 
   function endEarly() {
