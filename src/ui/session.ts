@@ -11,6 +11,7 @@ import { BONES } from '../core/pose';
 import type { Ball, Frame, Pt } from '../core/types';
 import { showResults } from './results';
 import { store } from '../core/storage';
+import { isKid } from '../core/kids';
 
 export interface SessionOpts {
   demo: boolean; onExit: () => void; again: () => void;
@@ -206,7 +207,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
 
   function finish() {
     const summary = drill.summary();
-    say('Workout complete.', true);
+    say(isKid(drill.cfg) ? 'Great job!' : 'Workout complete.', true);
     sfx.go();
     stop();
     if (opts.onComplete) opts.onComplete(drill);

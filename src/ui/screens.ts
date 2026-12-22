@@ -12,18 +12,20 @@ import { RushDrill } from '../drills/rush';
 import { WORKOUTS, workoutById } from '../pro/workouts';
 import { drawDemo, drawMove } from '../pro/demo';
 import { floorSetupSvg, tripodSetupSvg } from './illus';
-import { say } from '../core/audio';
+import { readAloud, say, stopReading } from '../core/audio';
+import { AGE_LABELS, isKid, isMini, settingsForAge, type AgeGroup } from '../core/kids';
 import type { Drill } from '../drills/base';
 import { compete } from './compete';
 import { profilesScreen } from './profiles';
 import { SkillDrill } from '../drills/skill';
-import { MOVES, moveById, yawFor } from '../pro/moves';
+import { movesFor, moveById, yawFor } from '../pro/moves';
 
 type Tab = 'train' | 'pro' | 'compete' | 'progress' | 'settings';
 
 export function nav(active: Tab) {
   const b = (id: Tab, icon: string, label: string, go: () => void) => h(`button${active === id ? '.on' : ''}`, { onClick: go }, h('span', {}, icon), label);
-  return h('nav.nav', {}, b('train', '🏀', 'Train', home), b('pro', '🎓', 'Pro', proList), b('compete', '🏆', 'Compete', compete), b('progress', '📈', 'Progress', progress), b('settings', '⚙️', 'Settings', settings));
+  const kid = isKid(store.settings);
+  return h('nav.nav', {}, b('train', '🏀', kid ? 'Play' : 'Train', home), isMini(store.settings) ? null : b('pro', '🎓', 'Pro', proList), b('compete', '🏆', 'Compete', compete), b('progress', '📈', 'Progress', progress), b('settings', '⚙️', 'Settings', settings));
 }
 
 function start(make: () => Drill, demo: boolean, back: () => void) {
@@ -34,6 +36,7 @@ function start(make: () => Drill, demo: boolean, back: () => void) {
 
 // ------------------------------------------------------------------ Home
 export function home() {
+  if (isKid(store.settings)) return kidHome();
   const s = store.settings;
   const lv = levelFor(store.data.xp);
   const st = streak(store.data.days);
@@ -92,6 +95,54 @@ function historyItem(s: (typeof store.data.history)[0]) {
   const icon = s.versus ? (s.versus.won ? '🏆' : '⚔️') : { handling: '🏀', agility: '⚡', shooting: '🎯', pro: '🎓' }[s.mode];
   const main = s.grade ? `Grade ${s.grade.letter}` : s.mode === 'shooting' ? `${s.metrics.makes ?? 0}/${s.metrics.attempts ?? 0} FG` : `${s.score} pts`;
   return h('div.item', {}, h('div.ic', {}, icon), h('div.grow', {}, h('b', {}, s.title), h('div.mute.small', {}, new Date(s.date).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))), h('b', {}, main));
+}
+
+// ------------------------------------------------------------------ Kid Mode
+interface Play { icon: string; title: string; line: string; cls: string; tripod?: boolean; steps: [string, string, string]; make: () => Drill }
+type PlayId = 'skill' | 'rush' | 'targets' | 'race' | 'shuffle' | 'shoot';
+const FEET = 'Back up until you see your feet.';
+const PLAYS: Record<PlayId, Play> = {
+  skill: { icon: '⭐', title: 'Skill Challenge', line: 'Hit 1, 2, 3', cls: 'm-shooting', steps: [FEET, 'Watch the player.', 'Move the ball to 1, 2, 3!'], make: () => new SkillDrill(20) },
+  rush: { icon: '🎮', title: 'Dribble Rush', line: 'You get 3 lives', cls: 'm-pro', steps: ['Keep dribbling.', 'Hit the green ring.', 'You have 3 lives!'], make: () => new RushDrill(undefined, store.data.bests.rushLevel ?? 0) },
+  targets: { icon: '🟢', title: 'Tag the Rings', line: 'Dribble and tag', cls: 'm-handling', steps: ['Dribble with one hand.', 'Tag rings with the other hand.', 'Go fast!'], make: () => new HandlingDrill(45, false) },
+  race: { icon: '🏁', title: 'Spot Race', line: 'Step on the spots', cls: 'm-agility', steps: [FEET, 'Start on the left.', 'Dribble and step on the spots!'], make: () => new FloorRaceDrill(isMini(store.settings) ? 2 : 4) },
+  shuffle: { icon: '⚡', title: 'Side to Side', line: 'Slide to the cones', cls: 'm-agility', steps: [FEET, 'Slide to the orange cone.', 'Then slide back!'], make: () => new AgilityDrill('shuffle', 30) },
+  shoot: { icon: '🏀', title: 'Shoot', line: 'Make some baskets', cls: 'm-shooting', tripod: true, steps: ['Get a grown-up to set up the camera.', 'They tap the hoop and the floor.', 'Shoot!'], make: () => new ShootingDrill('free') },
+};
+
+function kidHome() {
+  const s = store.settings, ch = todaysChallenge(), done = store.data.challengeDone.includes(todayIso());
+  const lv = levelFor(store.data.xp);
+  const from: PlayId = ch.launch.drill ? (ch.launch.drill as PlayId) : ch.launch.mode === 'shooting' ? 'shoot' : 'targets';
+  mount(h('div.screen', {},
+    h('div.header', {},
+      h('h1', {}, s.name ? `Hi, ${s.name}!` : 'Let’s play!'),
+      h('button.profile-chip', { onClick: profilesScreen, 'aria-label': 'Switch player' }, h('span.a', {}, store.data.avatar), `Lv ${lv.level}`, store.profiles.length > 1 ? h('span.mute', {}, '⇄') : null)),
+    h('button.item', { style: { margin: '14px 0', borderColor: done ? 'var(--good)' : 'var(--accent)' }, onClick: () => kidPlay(from) },
+      h('div.ic', {}, done ? '✅' : '🎯'), h('div.grow', {}, h('div.mute', {}, done ? 'You did it!' : 'Today’s goal'), h('b', {}, ch.text))),
+    h('div.grid2', {}, ...(Object.entries(PLAYS) as [PlayId, Play][]).map(([id, p]) =>
+      h(`button.mode.${p.cls}`, { onClick: () => kidPlay(id) }, h('div.ico', {}, p.icon), h('h3', {}, p.title), h('p', {}, p.line)))),
+    h('button.item', { style: { marginTop: '14px' }, onClick: compete }, h('div.ic', {}, '🏆'), h('div.grow', {}, h('b', {}, 'Play with a friend')), h('span.mute', {}, '›')),
+    nav('train'),
+  ));
+}
+
+function kidPlay(id: PlayId) {
+  const p = PLAYS[id];
+  const speech = `${p.title}. ${p.steps.join(' ')}`;
+  const best = id === 'rush' && store.data.bests.rushLevel ? `Your best: Level ${store.data.bests.rushLevel}` : id === 'skill' && store.data.bests.skillPoints ? `Your best: ${store.data.bests.skillPoints}` : '';
+  mount(h('div.screen.nonav', {},
+    h('button.back', { onClick: home }, '‹ Back'),
+    h('h1', {}, `${p.icon} ${p.title}`),
+    best ? h('p', { style: { margin: '4px 0', fontWeight: 800, color: 'var(--accent2)' } }, best) : null,
+    h('div', { html: p.tripod ? tripodSetupSvg : floorSetupSvg, style: { margin: '12px 0' } }),
+    h('div.card', {}, h('ol.steps', {}, ...p.steps.map((t) => h('li', {}, t)))),
+    h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(p.make, false, () => kidPlay(id)) }, '▶ Start'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => readAloud(speech) }, '🔊 Read it to me'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(p.make, true, () => kidPlay(id)) }, '👀 Watch how it works'),
+    id === 'skill' ? h('div', {}, h('h2', {}, 'Practice one move'), moveList(() => kidPlay('skill'))) : null,
+  ), stopReading);
+  if (isMini(store.settings) && store.settings.voice) readAloud(speech);
 }
 
 // ------------------------------------------------------------------ Mode setup
@@ -164,7 +215,7 @@ export function setup(mode: 'handling' | 'agility' | 'shooting', preset?: string
     shooting: { title: 'Shooting', svg: tripodSetupSvg, steps: [
       'Mount your device ~5 ft high on a tripod (or lean it on a water bottle on a bench) using the rear camera.',
       'Frame the hoop, the court lines, and yourself. Landscape works best.',
-      'Use a clear court — no other people moving in the background. Standard 10-ft hoop with a net.',
+      'Use a clear court — no other people moving in the background. Set your hoop height in Settings if it isn’t 10 ft.',
       'Tap the rim, then the floor directly below it. Then just shoot — makes, misses and your spot are tracked automatically.',
     ] },
   }[mode];
@@ -239,6 +290,7 @@ export function proDetail(id: string) {
 
 // ------------------------------------------------------------------ Skill Challenge
 export function skillChallenge() {
+  if (isKid(store.settings)) return kidPlay('skill');
   let work = 20;
   const best = store.data.bests;
   const chips = h('div.chips');
@@ -264,7 +316,7 @@ export function skillChallenge() {
 }
 
 function moveList(back: () => void) {
-  return h('div.list', {}, ...MOVES.map((m) => {
+  return h('div.list', {}, ...movesFor(store.settings.ageGroup).map((m) => {
     const b = store.data.bests[`skill_${m.id}`];
     return h('button.item', { onClick: () => moveDetail(m.id, back) },
       h('div.ic', {}, m.icon), h('div.grow', {}, h('b', {}, m.name), h('div.mute.small', {}, m.blurb)),
@@ -340,11 +392,11 @@ export function progress() {
 const stat = (l: string, v: string, hint?: string) => h('div.stat', {}, h('div.l', {}, l), h('div.v', {}, v), hint ? h('div.h', {}, hint) : null);
 
 // ------------------------------------------------------------------ Settings / onboarding
-function profileFields() {
+function profileFields(redraw: () => void) {
   const s = store.settings;
   const ft = Math.floor(s.heightIn / 12), inch = s.heightIn % 12;
   const ftSel = h('select', { onChange: (e: Event) => store.update({ heightIn: +(e.target as HTMLSelectElement).value * 12 + (store.settings.heightIn % 12) }) },
-    ...[4, 5, 6, 7].map((v) => h('option', { value: v, selected: v === ft || undefined }, `${v} ft`)));
+    ...[3, 4, 5, 6, 7].map((v) => h('option', { value: v, selected: v === ft || undefined }, `${v} ft`)));
   const inSel = h('select', { onChange: (e: Event) => store.update({ heightIn: Math.floor(store.settings.heightIn / 12) * 12 + +(e.target as HTMLSelectElement).value }) },
     ...Array.from({ length: 12 }, (_, v) => h('option', { value: v, selected: v === inch || undefined }, `${v} in`)));
   const chips = <T extends string>(vals: [T, string][], cur: () => T, set: (v: T) => void) => {
@@ -354,7 +406,8 @@ function profileFields() {
   };
   return [
     h('div.field', {}, h('label', {}, 'Name'), h('input', { value: s.name, placeholder: 'Your name', onInput: (e: Event) => store.update({ name: (e.target as HTMLInputElement).value }) })),
-    h('div.field', {}, h('label', {}, 'Height (used to measure your vertical)'), h('div.row', {}, ftSel, inSel)),
+    h('div.field', {}, h('label', {}, 'Age (younger players get Kid Mode)'), chips<AgeGroup>(AGE_LABELS, () => store.settings.ageGroup, (v) => { store.update(settingsForAge(v, store.settings)); redraw(); })),
+    h('div.field', {}, h('label', {}, 'Height (used to measure jumps)'), h('div.row', {}, ftSel, inSel)),
     h('div.field', {}, h('label', {}, 'Strong / shooting hand'), chips<'left' | 'right'>([['right', 'Right'], ['left', 'Left']], () => store.settings.hand, (v) => store.update({ hand: v }))),
     h('div.field', {}, h('label', {}, 'Difficulty'), chips<'rookie' | 'pro' | 'elite'>([['rookie', 'Rookie'], ['pro', 'Pro'], ['elite', 'Elite']], () => store.settings.difficulty, (v) => store.update({ difficulty: v }))),
   ];
@@ -369,14 +422,17 @@ function toggleRow(label: string, key: 'voice' | 'sounds' | 'skeleton', sub?: st
 export function settings() {
   const cam = h('select', { onChange: (e: Event) => store.update({ camHeightFt: +(e.target as HTMLSelectElement).value }) },
     ...[3, 3.5, 4, 4.5, 5, 5.5, 6].map((v) => h('option', { value: v, selected: v === store.settings.camHeightFt || undefined }, `${v} ft`)));
+  const hoop = h('select', { onChange: (e: Event) => store.update({ hoopFt: +(e.target as HTMLSelectElement).value }) },
+    ...[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => h('option', { value: v, selected: v === store.settings.hoopFt || undefined }, `${v} ft`)));
   mount(h('div.screen', {},
     h('h1', {}, 'Settings'),
     h('button.item', { onClick: profilesScreen }, h('div.ic', {}, store.data.avatar), h('div.grow', {}, h('div.mute.small', {}, 'EDITING PLAYER'), h('b', {}, store.settings.name || 'Player')), h('span.mute', {}, 'Switch ›')),
-    h('div.card', { style: { marginTop: '12px' } }, ...profileFields()),
+    h('div.card', { style: { marginTop: '12px' } }, ...profileFields(settings)),
     h('div.card', { style: { marginTop: '12px' } },
       toggleRow('Voice coaching', 'voice', 'Spoken feedback: release angle, arc, cues'),
       toggleRow('Sound effects', 'sounds'),
       toggleRow('Show skeleton', 'skeleton', 'Draw your tracked body on screen'),
+      h('div.field', {}, h('label', {}, 'Hoop height'), hoop),
       h('div.field', {}, h('label', {}, 'Shooting camera height (tripod)'), cam)),
     h('div.card', { style: { marginTop: '12px' } },
       h('h3', {}, 'Privacy'),
@@ -391,7 +447,7 @@ export function onboarding() {
   mount(h('div.screen.nonav', {},
     h('div', { style: { textAlign: 'center', marginTop: '20px' } }, h('div', { style: { fontSize: '64px' } }, '🏀'), h('div.logo', { style: { fontSize: '34px' } }, 'Court', h('b', {}, 'Vision')),
       h('p.mute', {}, 'Your phone is the coach. Computer vision turns your real dribbles, moves and shots into drills and live stats.')),
-    h('div.card', {}, h('h3', {}, 'Quick profile'), ...profileFields()),
+    h('div.card', {}, h('h3', {}, 'Quick profile'), ...profileFields(onboarding)),
     h('button.btn', { style: { marginTop: '16px' }, onClick: () => { store.data.onboarded = true; store.save(); unlockAudio(); home(); } }, 'Let’s go'),
   ));
 }

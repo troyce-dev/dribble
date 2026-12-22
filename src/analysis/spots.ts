@@ -58,8 +58,6 @@ export interface SpotEvent { index: 0 | 1 | 2; at: Pt; points: number; complete:
 export const SPOT_POINTS = 10, MOVE_BONUS = 20;
 /** Spot radius in body heights. */
 export const SPOT_R = 0.08;
-/** Time allowed between one spot and the next before the rep starts over (ms). */
-const STEP_MS = 1800;
 
 /** Scores one move: the ball has to visit spots 1, 2 and 3 in order. */
 export class SpotTracker {
@@ -76,7 +74,8 @@ export class SpotTracker {
   private paidFirst = false;
   private hand = new ActiveHand();
 
-  constructor(public move: Move, public size = 1) {}
+  /** `stepMs`: time allowed between one spot and the next before the rep starts over. */
+  constructor(public move: Move, public size = 1, public stepMs = 1800) { this.size = Math.min(size, move.maxSize ?? size); }
 
   get radius() { return SPOT_R * this.size * this.body.scale; }
   spots(): Pt[] { return this.move.spots.map((s) => this.body.toScreen(sided(s, this.side))); }
@@ -88,7 +87,7 @@ export class SpotTracker {
     if (!this.body.ready || !p) return [];
     if (this.move.split) this.splitOk = this.isSplit(p);
 
-    if (this.next && f.t - this.stepT > STEP_MS) { this.next = 0; this.streak = 0; }
+    if (this.next && f.t - this.stepT > this.stepMs) { this.next = 0; this.streak = 0; }
     const prev = this.ball, gap = f.t - this.lastBallT;
     const b = f.ball;
     if (b) { this.ball = b; this.lastBallT = f.t; }

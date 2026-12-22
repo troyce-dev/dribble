@@ -1,6 +1,7 @@
 import type { Facing } from '../core/camera';
 import type { Frame, Pt, SessionSummary, StatLine } from '../core/types';
 import { store, type Settings } from '../core/storage';
+import { ease } from '../core/kids';
 import { say as speak } from '../core/audio';
 
 export interface Hud {
@@ -105,6 +106,12 @@ export class Popups {
       g.restore();
     }
   }
+}
+
+/** Difficulty numbers for a player, eased for kids. */
+export function diffFor(s: Settings) {
+  const d = DIFF[s.difficulty], e = ease(s);
+  return { life: d.life * e.life, size: d.size * e.size, cones: d.cones * (s.ageGroup === 'mini' ? 0.85 : 1) };
 }
 
 export const DIFF = {

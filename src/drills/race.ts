@@ -1,6 +1,7 @@
-import { Drill, DIFF, Popups, RING_GREEN, fmtTime, label, openRing, type Hud, type SimHint } from './base';
+import { Drill, diffFor, Popups, RING_GREEN, fmtTime, label, openRing, type Hud, type SimHint } from './base';
 import type { Frame, Hand, Pt, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
+import { ease, isMini } from '../core/kids';
 import { L, ankleMid, hipMid, legsVisible, median, other, torso, torsoVisible } from '../core/pose';
 import { DribbleTracker } from '../analysis/dribble';
 import { ActiveHand } from '../analysis/hands';
@@ -35,7 +36,7 @@ export class FloorRaceDrill extends Drill {
   points = 0;
   private hits = 0; private total = 0; private wrong = 0; private wrongT = 0;
   finishTime: number | null = null;
-  private diff = DIFF[this.cfg.difficulty];
+  private diff = diffFor(this.cfg);
 
   constructor(public lengths = 4, cfg?: Settings) {
     super(cfg);
@@ -45,6 +46,8 @@ export class FloorRaceDrill extends Drill {
   private startX(w: number) { return w * 0.16; }
   private finishX(w: number) { return w * 0.84; }
   private goalX(w: number) { return this.dir > 0 ? this.finishX(w) : this.startX(w); }
+  /** Little ones can use either hand. */
+  private get anyHand() { return isMini(this.cfg); }
   get leadHand(): Hand { return this.dir > 0 ? 'right' : 'left'; }
 
   setupMessage(f: Frame) {
@@ -78,7 +81,7 @@ export class FloorRaceDrill extends Drill {
       hand = other(hand);
     }
     this.total += n;
-    this.say(`${this.leadHand} hand. Switch on the colored spots!`);
+    this.say(this.anyHand ? 'Dribble and step on the green spots!' : `${this.leadHand} hand. Switch on the colored spots!`);
   }
 
   private spotPos(s: Spot, f: Frame): Pt {
@@ -97,7 +100,7 @@ export class FloorRaceDrill extends Drill {
       // Only refresh the floor line while both feet are down (not mid-stride toward the camera).
       if (Math.abs(p[L.leftAnkle].y - p[L.rightAnkle].y) < this.tor * 0.08) this.trackFloor(f);
     }
-    const dribbling = this.dribble.isDribbling(f.t, 1300);
+    const dribbling = this.dribble.isDribbling(f.t, 1300 * ease(this.cfg).gap);
     // Spot hits: either foot inside the spot ellipse.
     const feet = [p[L.leftAnkle], p[L.rightAnkle], p[L.leftFoot], p[L.rightFoot]].filter(Boolean);
     const rx = this.tor * 0.5 * this.diff.size, ry = this.tor * 0.2 * this.diff.size + 10;
@@ -107,7 +110,7 @@ export class FloorRaceDrill extends Drill {
       const on = feet.some((ft) => ((ft.x - c.x) / rx) ** 2 + ((ft.y - c.y) / ry) ** 2 < 1);
       if (!on) continue;
       if (!dribbling) continue;
-      if (hand !== s.hand) {
+      if (!this.anyHand && hand !== s.hand) {
         if (f.t - this.wrongT > 1200) { this.wrong++; this.wrongT = f.t; this.popups.add(`${s.hand === 'left' ? 'LEFT' : 'RIGHT'} HAND!`, c, '#FF6B6B'); sfx.miss(); }
         continue;
       }
@@ -125,7 +128,7 @@ export class FloorRaceDrill extends Drill {
       sfx.go();
       if (this.length >= this.lengths) {
         this.finishTime = this.elapsed;
-        const bonus = Math.max(0, Math.round((this.lengths * 6 - this.elapsed) * 15));
+        const bonus = Math.max(0, Math.round((this.lengths * (this.anyHand ? 12 : 6) - this.elapsed) * 15));
         this.points += bonus;
         this.score = this.points;
         if (bonus) this.popups.add(`TIME BONUS +${bonus}`, { x: f.w / 2, y: f.h * 0.3 }, '#FFD84D');
@@ -159,12 +162,12 @@ export class FloorRaceDrill extends Drill {
       g.restore();
       if (!s.hit) {
         label(g, String(s.value), { x: c.x, y: c.y - ry - 16 }, 24, s.gold ? '#FFD84D' : '#fff');
-        label(g, s.hand === 'left' ? 'L' : 'R', c, Math.min(26, ry * 1.4), HAND_COLOR[s.hand]);
+        if (!this.anyHand) label(g, s.hand === 'left' ? 'L' : 'R', c, Math.min(26, ry * 1.4), HAND_COLOR[s.hand]);
       }
     }
     // Direction arrow + lead hand
     label(g, this.dir > 0 ? '➡' : '⬅', { x: f.w / 2, y: f.h * 0.2 }, 54, '#FF7A1A');
-    if (!this.dribble.isDribbling(f.t, 1300) && this.elapsed > 1.5) label(g, 'KEEP DRIBBLING', { x: f.w / 2, y: f.h * 0.3 }, 30, '#FFD84D');
+    if (!this.dribble.isDribbling(f.t, 1300 * ease(this.cfg).gap) && this.elapsed > 1.5) label(g, 'KEEP DRIBBLING', { x: f.w / 2, y: f.h * 0.3 }, 30, '#FFD84D');
     const h = this.active.hand;
     if (h && f.pose) {
       const w = f.pose[h === 'left' ? L.leftWrist : L.rightWrist];

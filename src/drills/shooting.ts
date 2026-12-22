@@ -125,7 +125,7 @@ export class ShootingDrill extends Drill {
     const floor = vp.toScreen(this.calib.floor.x, this.calib.floor.y);
     const c = vp.toScreen(0.5, 0.5);
     const f = focalFromFov(Math.max(this.srcSize.w, this.srcSize.h)) * vp.scale;
-    return new Court(rim, { x: rim.x, y: floor.y }, c, f, this.cfg.camHeightFt);
+    return new Court(rim, { x: rim.x, y: floor.y }, c, f, this.cfg.camHeightFt, this.cfg.hoopFt);
   }
 
   useSaved() { if (this.savedCalib) { this.calib = this.savedCalib; this.calibStep = 2; } }

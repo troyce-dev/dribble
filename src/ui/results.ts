@@ -1,6 +1,7 @@
 import { h, mount } from './dom';
 import type { SessionSummary } from '../core/types';
 import { recordSession, checkChallenge, levelFor, levelTitle, BEST_KEYS, todaysChallenge, store } from '../core/storage';
+import { isKid } from '../core/kids';
 import { drawCourt, zones } from './shotchart';
 import { reel } from '../core/highlights';
 import { showReel } from './reel';
@@ -10,7 +11,7 @@ export function showResults(s: SessionSummary, nav: { onHome: () => void; again:
   const bonus = checkChallenge(s);
   const lv = levelFor(store.data.xp);
   const screen = h('div.screen.nonav');
-  const title = s.drill === 'rush' ? 'Dribble Rush' : s.mode === 'pro' ? 'Workout graded' : 'Session complete';
+  const title = isKid(store.settings) ? `Great job${store.settings.name ? `, ${store.settings.name}` : ''}!` : s.drill === 'rush' ? 'Dribble Rush' : s.mode === 'pro' ? 'Workout graded' : 'Session complete';
 
   const prevBest = s.drill === 'rush' ? (s.metrics.rushLevel ?? 0) : 0;
   const rushPrev = s.metrics.rushPrevBest ?? 0;

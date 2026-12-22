@@ -1,3 +1,4 @@
+import { isKid } from './kids';
 import { store } from './storage';
 
 let ctx: AudioContext | null = null;
@@ -43,7 +44,17 @@ export function say(text: string, priority = false) {
   if (priority) speechSynthesis.cancel();
   lastSpeech = now;
   const u = new SpeechSynthesisUtterance(text);
-  u.rate = 1.08;
+  u.rate = isKid(store.settings) ? 0.95 : 1.08;
   u.pitch = 1;
   speechSynthesis.speak(u);
 }
+
+/** Reads instructions out loud because someone asked for it (ignores the voice setting). */
+export function readAloud(text: string) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+export const stopReading = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };

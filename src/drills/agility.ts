@@ -1,4 +1,4 @@
-import { Drill, DIFF, Popups, fmtTime, openRing, label, type Hud, type SimHint } from './base';
+import { Drill, diffFor, Popups, fmtTime, openRing, label, type Hud, type SimHint } from './base';
 import type { Frame, Pt, StatLine } from '../core/types';
 import { L, clamp, handTip, hipMid, legsVisible, mean, median, shoulderWidth, torso, torsoVisible, ankleMid } from '../core/pose';
 import { JumpDetector } from '../analysis/jump';
@@ -42,7 +42,7 @@ export class AgilityDrill extends Drill {
   private jump = new JumpDetector();
   private body = new BodyScale();
   private jumpsIn: number[] = [];
-  private diff = DIFF[this.cfg.difficulty];
+  private diff = diffFor(this.cfg);
   // shuffle
   private side: -1 | 1 = 1;
   private cueT = 0;

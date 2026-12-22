@@ -9,7 +9,6 @@ import { focalFromFov, G } from '../analysis/court';
 import { movePose } from '../pro/moves';
 import { SkillDrill } from '../drills/skill';
 import { workoutById, legsDemo } from '../pro/workouts';
-import { store } from './storage';
 
 export interface SimOut { pose: Pt[] | null; poses?: Pt[][]; balls: Ball[]; netMotion: number }
 
@@ -147,10 +146,12 @@ export class SimSource {
   get videoWidth() { return this.w; }
   get videoHeight() { return this.h; }
 
+  private get rimH() { return this.drill.cfg.hoopFt; }
+
   /** Calibration taps the shooting drill would get from the user (normalized). */
   calibPreset() {
     const { f, cx, cy, zh } = this.cam;
-    return { rim: { x: cx / this.w, y: (cy - (f * 5) / zh) / this.h }, floor: { x: cx / this.w, y: (cy + (f * 5) / zh) / this.h } };
+    return { rim: { x: cx / this.w, y: (cy - (f * (this.rimH - 5)) / zh) / this.h }, floor: { x: cx / this.w, y: (cy + (f * 5) / zh) / this.h } };
   }
 
   step(t: number, hint: SimHint | null, live = true): SimOut {
@@ -198,7 +199,7 @@ export class SimSource {
 
   private stepShooting(sec: number): SimOut {
     const s = this.shot, { zh } = this.cam;
-    const hand = store.settings.hand;
+    const hand = this.drill.cfg.hand;
     const el = sec - s.t0;
     let lift = 0, wristUp = 0, ballP: { X: number; H: number; Z: number } | null = null, netMotion = 0.002 + Math.random() * 0.002;
     if (s.phase === 'idle' && el > 1.3) { s.phase = 'motion'; s.t0 = sec; }
@@ -210,10 +211,10 @@ export class SimSource {
         s.made = Math.random() < 0.55;
         const e = s.made ? rnd(0, 0.22) : rnd(0.55, 1.1), ea = rnd(0, Math.PI * 2);
         s.err = { x: e * Math.cos(ea), z: e * Math.sin(ea) };
-        const rel = { X: s.X + (hand === 'right' ? 0.35 : -0.35), H: 8.4 + lift * 6, Z: s.Z };
+        const rel = { X: s.X + (hand === 'right' ? 0.35 : -0.35), H: Math.min(8.4, this.rimH - 1.6) + lift * 6, Z: s.Z };
         const tgt = { X: s.err.x, Z: zh + s.err.z };
         const D = Math.hypot(tgt.X - rel.X, tgt.Z - rel.Z);
-        const th = (rnd(46, 56) * Math.PI) / 180, dh = 10 - rel.H;
+        const th = (rnd(46, 56) * Math.PI) / 180, dh = this.rimH - rel.H;
         const v = Math.sqrt((G * D * D) / (2 * Math.cos(th) ** 2 * (D * Math.tan(th) - dh)));
         s.vh = v * Math.cos(th); s.vv = v * Math.sin(th);
         s.dirX = (tgt.X - rel.X) / D; s.dirZ = (tgt.Z - rel.Z) / D;
@@ -230,11 +231,11 @@ export class SimSource {
         const vEntry = s.vv - G * s.T;
         if (s.made) {
           if (s.netT < s.t0) s.netT = sec;
-          X = atRim.X; Z = atRim.Z; H = 10 + vEntry * dt - 0.5 * G * dt * dt;
+          X = atRim.X; Z = atRim.Z; H = this.rimH + vEntry * dt - 0.5 * G * dt * dt;
           H = Math.max(0.4, H);
         } else {
           // Off the rim: kick back up and away
-          X = atRim.X + s.err.x * 6 * dt; Z = atRim.Z + s.err.z * 4 * dt - 3 * dt; H = Math.max(0.4, 10 + 9 * dt - 0.5 * G * dt * dt);
+          X = atRim.X + s.err.x * 6 * dt; Z = atRim.Z + s.err.z * 4 * dt - 3 * dt; H = Math.max(0.4, this.rimH + 9 * dt - 0.5 * G * dt * dt);
           if (!s.bounced) { s.bounced = true; s.netT = sec - 0.25; }
         }
       }
@@ -303,17 +304,17 @@ export class SimSource {
     line([[-21, base], [-21, zh - Math.sqrt(19.75 ** 2 - 21 ** 2 || 0)], ...arc, [21, base]].filter((p) => isFinite(p[1])) as [number, number][]);
     // Pole + backboard
     const bb = zh + 1.25;
-    g.fillStyle = '#555'; const p0 = this.proj(-0.3, 13.5, bb + 3), p1 = this.proj(0.3, 0, bb + 3);
+    g.fillStyle = '#555'; const p0 = this.proj(-0.3, this.rimH + 3.5, bb + 3), p1 = this.proj(0.3, 0, bb + 3);
     g.fillRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y);
-    const a = this.proj(-3, 13.5, bb), b = this.proj(3, 9.5, bb);
+    const a = this.proj(-3, this.rimH + 3.5, bb), b = this.proj(3, this.rimH - 0.5, bb);
     g.fillStyle = 'rgba(240,245,255,0.92)'; g.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
     g.strokeStyle = '#d33'; g.lineWidth = 2; g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
-    const sa = this.proj(-1, 11.5, bb), sb = this.proj(1, 10, bb); g.strokeRect(sa.x, sa.y, sb.x - sa.x, sb.y - sa.y);
+    const sa = this.proj(-1, this.rimH + 1.5, bb), sb = this.proj(1, this.rimH, bb); g.strokeRect(sa.x, sa.y, sb.x - sa.x, sb.y - sa.y);
   }
 
   private drawNetFront(shake: number) {
     const g = this.g, { zh } = this.cam;
-    const c = this.proj(0, 10, zh), r = (this.cam.f * 0.75) / zh;
+    const c = this.proj(0, this.rimH, zh), r = (this.cam.f * 0.75) / zh;
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1;
     for (let i = 0; i <= 8; i++) {
       const u = -1 + (2 * i) / 8, wob = shake ? Math.sin(shake * 40 + i) * r * 0.15 : 0;

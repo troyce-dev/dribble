@@ -24,8 +24,9 @@ export class Court {
     public c: Pt,
     public f: number,
     public camHeight = 5,
+    public rimHeight = RIM_HEIGHT,
   ) {
-    const k = Math.max(1, floor.y - rim.y) / RIM_HEIGHT; // px per ft at hoop depth = f / zHoop
+    const k = Math.max(1, floor.y - rim.y) / rimHeight; // px per ft at hoop depth = f / zHoop
     this.horizonY = floor.y - camHeight * k;
     this.zHoop = f / k;
     this.xHoop = ((rim.x - c.x) * this.zHoop) / f;
@@ -124,7 +125,7 @@ export function analyzeFlight(
     releaseAngle: deg(Math.atan2(vv, vh)),
     releaseSpeedMph: Math.hypot(vv, vh) * 0.681818,
     apexFt: apex,
-    arcFt: apex - RIM_HEIGHT,
+    arcFt: apex - court.rimHeight,
     entryAngle: deg(Math.atan2(-vEntry, vh)),
     releaseHeightFt: a,
     horizontalFt: horiz,

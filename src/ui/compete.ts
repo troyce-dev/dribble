@@ -12,24 +12,27 @@ import { ProDrill } from '../drills/pro';
 import { HeadToHeadDrill } from '../drills/h2h';
 import { RushDrill } from '../drills/rush';
 import { SkillDrill } from '../drills/skill';
+import { movesFor } from '../pro/moves';
+import { ease, isMini, youngest, type AgeGroup } from '../core/kids';
 import { WORKOUTS } from '../pro/workouts';
 import type { SessionSummary } from '../core/types';
 import { floorSetupSvg } from './illus';
 import { nav } from './screens';
 import { addPlayerForm } from './profiles';
 
-export interface CompeteDrill { id: string; name: string; h2h: boolean; make: (cfg: Settings) => Drill; note?: string }
+export interface CompeteDrill { id: string; name: string; h2h: boolean; /** `group` is the youngest age group playing. */
+  make: (cfg: Settings, group: AgeGroup) => Drill; mini?: boolean; note?: string }
 
 export const COMPETE_DRILLS: CompeteDrill[] = [
-  { id: 'race', name: 'Floor Spot Race', h2h: true, make: (c) => new FloorRaceDrill(4, c), note: 'First across 4 lengths with the most spot points' },
-  { id: 'rush', name: '🎮 Dribble Rush', h2h: true, make: (c) => new RushDrill(c), note: 'Endless — last one standing (highest level) wins' },
-  { id: 'skill', name: '⭐ Skill Challenge', h2h: true, make: (c) => new SkillDrill(15, c), note: 'Five moves, three rings each, most points wins' },
-  { id: 'targets', name: 'AR Targets', h2h: true, make: (c) => new HandlingDrill(60, true, c) },
+  { id: 'race', name: 'Floor Spot Race', h2h: true, mini: true, make: (c, g) => new FloorRaceDrill(g === 'mini' ? 2 : 4, c), note: 'Step on spots for points; finish fast for a bonus' },
+  { id: 'rush', name: '🎮 Dribble Rush', h2h: true, mini: true, make: (c) => new RushDrill(c), note: 'Keep hitting buttons. Most points wins' },
+  { id: 'skill', name: '⭐ Skill Challenge', h2h: true, mini: true, make: (c, g) => new SkillDrill(15, c, movesFor(g), ease({ ageGroup: g }).intro), note: 'Take the ball through rings 1, 2, 3. Most points wins' },
+  { id: 'targets', name: 'AR Targets', h2h: true, mini: true, make: (c) => new HandlingDrill(60, true, c) },
   { id: 'legs', name: 'Between-the-Legs', h2h: true, make: (c) => new BetweenLegsDrill(30, c), note: 'Most between-the-legs in 30 s (faster reps score more)' },
-  { id: 'shuffle', name: 'Lateral Shuffle', h2h: true, make: (c) => new AgilityDrill('shuffle', 30, c) },
+  { id: 'shuffle', name: 'Lateral Shuffle', h2h: true, mini: true, make: (c) => new AgilityDrill('shuffle', 30, c) },
   { id: 'reaction', name: 'Reaction Touch', h2h: true, make: (c) => new AgilityDrill('reaction', 30, c) },
   { id: 'star', name: 'Star Drill', h2h: false, make: (c) => new AgilityDrill('star', 30, c) },
-  { id: 'shoot2', name: '2-Minute Shootout', h2h: false, make: (c) => new ShootingDrill('timed2', c) },
+  { id: 'shoot2', name: '2-Minute Shootout', h2h: false, mini: true, make: (c) => new ShootingDrill('timed2', c) },
   { id: 'shoot25', name: '25-Shot Challenge', h2h: false, make: (c) => new ShootingDrill('spot25', c) },
   ...WORKOUTS.map((w) => ({ id: `pro-${w.id}`, name: `${w.name} (graded)`, h2h: false, make: (c: Settings) => new ProDrill(w.id, c) })),
 ];
@@ -42,6 +45,7 @@ function playerChip(p: Data, on: boolean, onClick: () => void, badge?: string) {
 
 export function compete() {
   const profiles = store.profiles;
+  const drills = COMPETE_DRILLS.filter((x) => x.mini || !isMini(store.settings));
   let a = profiles[0]?.id, b = profiles[1]?.id;
   let h2hDrill = 'race';
   let ppDrill = 'race';
@@ -58,7 +62,7 @@ export function compete() {
       h('h3', {}, '⬅ Left side'), pick(() => a, (id) => (a = id), () => b),
       h('h3', { style: { marginTop: '12px' } }, '➡ Right side'), pick(() => b, (id) => (b = id), () => a),
       h('h3', { style: { marginTop: '12px' } }, 'Drill'),
-      h('div.chips', {}, ...COMPETE_DRILLS.filter((x) => x.h2h).map((x) => h(`button.chip${x.id === h2hDrill ? '.on' : ''}`, { onClick: () => { h2hDrill = x.id; renderH2H(); } }, x.name))),
+      h('div.chips', {}, ...drills.filter((x) => x.h2h).map((x) => h(`button.chip${x.id === h2hDrill ? '.on' : ''}`, { onClick: () => { h2hDrill = x.id; renderH2H(); } }, x.name))),
       h('p.mute.small', {}, d.note ?? ''),
       h('button.btn', { style: { marginTop: '12px' }, onClick: () => startH2H(false) }, '⚔️ Start Head-to-Head'),
       h('button.btn.ghost', { style: { marginTop: '8px' }, onClick: () => startH2H(true) }, 'Try in Demo Mode'),
@@ -68,7 +72,7 @@ export function compete() {
     unlockAudio();
     const pa = store.profile(a!), pb = store.profile(b!);
     const d = COMPETE_DRILLS.find((x) => x.id === h2hDrill)!;
-    const go = () => runSession(new HeadToHeadDrill(d.make, [pa.settings, pb.settings], [displayName(pa), displayName(pb)]), {
+    const go = () => runSession(new HeadToHeadDrill((c) => d.make(c, youngest([pa.settings, pb.settings])), [pa.settings, pb.settings], [displayName(pa), displayName(pb)]), {
       demo, onExit: compete, again: go,
       onComplete: (drill) => versusResults(drill as HeadToHeadDrill, [pa, pb], demo, go),
     });
@@ -85,7 +89,7 @@ export function compete() {
         return playerChip(p, idx >= 0, () => { ppPlayers = idx >= 0 ? ppPlayers.filter((x) => x !== p.id) : [...ppPlayers, p.id]; renderPP(); }, idx >= 0 ? `${idx + 1}.` : undefined);
       })),
       h('h3', { style: { marginTop: '12px' } }, 'Drill'),
-      h('div.chips', {}, ...COMPETE_DRILLS.map((x) => h(`button.chip${x.id === ppDrill ? '.on' : ''}`, { onClick: () => { ppDrill = x.id; renderPP(); } }, x.name))),
+      h('div.chips', {}, ...drills.map((x) => h(`button.chip${x.id === ppDrill ? '.on' : ''}`, { onClick: () => { ppDrill = x.id; renderPP(); } }, x.name))),
       h('h3', { style: { marginTop: '12px' } }, 'Rounds'),
       h('div.chips', {}, ...[1, 2, 3].map((r) => h(`button.chip${r === rounds ? '.on' : ''}`, { onClick: () => { rounds = r; renderPP(); } }, `${r}`))),
       h('button.btn', { style: { marginTop: '12px' }, onClick: () => {
@@ -160,7 +164,7 @@ function tournament(t: Tourney) {
   const standings = standingsOf(t);
   const play = (demo: boolean) => {
     store.setActive(p.id);
-    runSession(t.drill.make(p.settings), {
+    runSession(t.drill.make(p.settings, youngest(t.players.map((id) => store.profile(id).settings))), {
       demo, banner: `${p.avatar} ${displayName(p).toUpperCase()} · ROUND ${round}/${t.rounds}`,
       onExit: () => tournament(t), again: () => play(demo),
       onComplete: (drill) => {

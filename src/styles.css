@@ -26,9 +26,9 @@ p { line-height: 1.45; }
 .btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
 .btn.small { padding: 10px 14px; font-size: 15px; width: auto; }
 .link { color: var(--accent2); font-weight: 700; padding: 10px; }
-.back { font-weight: 700; color: var(--mute); padding: 8px 0; display: inline-flex; gap: 6px; }
+.back { font-weight: 700; color: var(--mute); padding: 8px 12px 8px 0; min-height: 44px; align-items: center; display: inline-flex; gap: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { padding: 9px 14px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+.chip { min-height: 44px; padding: 9px 14px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
 .chip.on { background: var(--accent); color: #1a0d00; border-color: var(--accent); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .logo { font-weight: 900; font-size: 22px; letter-spacing: -0.03em; }
@@ -117,3 +117,21 @@ table.vs th { font-weight: 900; }
 .item.arcade { background: linear-gradient(110deg, #2a0f4d, #5b1fa8 55%, #ff3d7f); border-color: rgba(255,255,255,0.15); }
 .item.skill { background: linear-gradient(110deg, #06351a, #0b7a3b); border-color: rgba(57,255,106,0.45); }
 .item.arcade span, .item.skill span { font-weight: 900; color: #ffd84d; }
+
+/* ---------- Kid Mode ---------- */
+.kid .chip { min-height: 52px; font-size: 17px; padding: 10px 18px; }
+.kid .btn { min-height: 64px; font-size: 21px; border-radius: 18px; }
+.kid .small, .kid .mute { font-size: 16px; }
+.kid h1 { font-size: 32px; }
+.kid .mode { min-height: 156px; }
+.kid .mode h3 { font-size: 21px; }
+.kid .mode p, .kid .steps li, .kid .item { font-size: 18px; }
+.kid .steps li { padding: 12px 0 12px 46px; }
+.kid .steps li::before { width: 32px; height: 32px; font-size: 17px; }
+.kid .nav button { font-size: 13px; }
+.kid .nav button span { font-size: 26px; }
+.kid .back { font-size: 18px; min-height: 48px; }
+.kid .stat .l, .kid .stat .h, .kid .field label { font-size: 14px; }
+.kid .hud-chip { font-size: 15px; }
+.kid .player { flex-wrap: wrap; }
+.kid .player .grow { flex: 1 0 70%; }

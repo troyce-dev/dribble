@@ -1,4 +1,5 @@
 import type { Hand, SessionSummary } from './types';
+import type { AgeGroup } from './kids';
 
 export interface Settings {
   name: string;
@@ -8,6 +9,8 @@ export interface Settings {
   sounds: boolean;
   difficulty: 'rookie' | 'pro' | 'elite';
   camHeightFt: number;  // tripod height for shooting
+  ageGroup: AgeGroup;   // Kid Mode for 5-8 and 9-12
+  hoopFt: number;       // rim height
   skeleton: boolean;    // draw tracked skeleton overlay
 }
 
@@ -33,7 +36,7 @@ const KEY = 'courtvision.v2';
 const OLD_KEY = 'courtvision.v1';
 export const AVATARS = ['🏀', '🔥', '⚡', '🦅', '🐐', '👑', '🚀', '🎯', '🦁', '🐺', '🌟', '💎'];
 const newId = () => Math.random().toString(36).slice(2, 9);
-export const defaultSettings = (): Settings => ({ name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, skeleton: true });
+export const defaultSettings = (): Settings => ({ name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, ageGroup: 'adult', hoopFt: 10, skeleton: true });
 const defaults = (over: Partial<Data> = {}): Data => ({
   id: newId(), avatar: AVATARS[0], settings: defaultSettings(),
   history: [], xp: 0, badges: {}, bests: {}, days: [], onboarded: false, challengeDone: [], wins: 0, games: 0, ...over,
@@ -149,6 +152,7 @@ export const BEST_KEYS: Record<string, { label: string; unit: string; higher: bo
   bestJump: { label: 'Highest vertical', unit: 'in', higher: true },
   gradeScore: { label: 'Best workout grade', unit: '', higher: true },
   skillPoints: { label: 'Best Skill Challenge', unit: 'pts', higher: true },
+  skill_pound: { label: 'Best simple dribble', unit: 'pts', higher: true },
   skill_insideout: { label: 'Best inside-out', unit: 'pts', higher: true },
   skill_crossover: { label: 'Best crossover', unit: 'pts', higher: true },
   skill_legs: { label: 'Best between the legs', unit: 'pts', higher: true },
@@ -207,14 +211,29 @@ export const CHALLENGES: Challenge[] = [
   { id: 'skill1500', text: 'Score 1,500 in the Skill Challenge', launch: { mode: 'handling', drill: 'skill' }, test: (s) => (s.metrics.skillPoints ?? 0) >= 1500 },
   { id: 'formA', text: 'Get an A in Form Shooting', launch: { mode: 'pro', drill: 'form' }, test: (s) => s.drill === 'pro-form' && (s.grade?.score ?? 0) >= 87 },
 ];
-export function todaysChallenge(d = new Date()) {
+const MINI_CHALLENGES: Challenge[] = [
+  { id: 'm-targets', text: 'Tag 10 green rings', launch: { mode: 'handling' }, test: (s) => (s.metrics.targets ?? 0) >= 10 },
+  { id: 'm-skill', text: 'Hit 30 spots in the Skill Challenge', launch: { mode: 'handling', drill: 'skill' }, test: (s) => (s.metrics.spotHits ?? 0) >= 30 },
+  { id: 'm-rush', text: 'Reach level 3 in Dribble Rush', launch: { mode: 'handling', drill: 'rush' }, test: (s) => (s.metrics.rushLevel ?? 0) >= 3 },
+  { id: 'm-shuffle', text: 'Go side to side 8 times', launch: { mode: 'agility', drill: 'shuffle' }, test: (s) => s.drill === 'agility-shuffle' && (s.metrics.reps ?? 0) >= 8 },
+  { id: 'm-makes', text: 'Make 3 shots', launch: { mode: 'shooting' }, test: (s) => (s.metrics.makes ?? 0) >= 3 },
+];
+const KID_CHALLENGES: Challenge[] = [
+  ...MINI_CHALLENGES.slice(0, 2).map((c) => ({ ...c })),
+  { id: 'k-rush', text: 'Reach level 5 in Dribble Rush', launch: { mode: 'handling', drill: 'rush' }, test: (s) => (s.metrics.rushLevel ?? 0) >= 5 },
+  { id: 'k-shuffle', text: 'Go side to side 14 times', launch: { mode: 'agility', drill: 'shuffle' }, test: (s) => s.drill === 'agility-shuffle' && (s.metrics.reps ?? 0) >= 14 },
+  { id: 'k-makes', text: 'Make 6 shots', launch: { mode: 'shooting' }, test: (s) => (s.metrics.makes ?? 0) >= 6 },
+  { id: 'k-race', text: 'Score 200 points in the Floor Spot Race', launch: { mode: 'handling', drill: 'race' }, test: (s) => (s.metrics.racePoints ?? 0) >= 200 },
+];
+export function todaysChallenge(d = new Date(), group: AgeGroup = store.settings.ageGroup) {
   const day = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
-  return CHALLENGES[day % CHALLENGES.length];
+  const list = group === 'mini' ? MINI_CHALLENGES : group === 'kid' ? KID_CHALLENGES : CHALLENGES;
+  return list[day % list.length];
 }
 export const todayIso = () => iso(new Date());
 /** Awards the daily challenge bonus if this session completes it. */
 export function checkChallenge(s: SessionSummary, d: Data = store.data): number {
-  const c = todaysChallenge();
+  const c = todaysChallenge(new Date(), d.settings.ageGroup);
   const today = todayIso();
   if (d.challengeDone.includes(today) || !c.test(s)) return 0;
   d.challengeDone.push(today);

@@ -6,10 +6,11 @@
  * z = forward (the way the athlete's chest points).
  */
 import type { Hand } from '../core/types';
+import type { AgeGroup } from '../core/kids';
 import { FORE, SHIN, THIGH, UPPER, type Fig, type P2 } from './figure';
 
 export interface V3 { x: number; y: number; z: number }
-export type MoveId = 'insideout' | 'crossover' | 'legs' | 'behind' | 'figure8';
+export type MoveId = 'pound' | 'insideout' | 'crossover' | 'legs' | 'behind' | 'figure8';
 
 export interface Move {
   id: MoveId;
@@ -18,6 +19,10 @@ export interface Move {
   blurb: string;
   /** How to stand. */
   stand: string;
+  /** One short line for kids, also read aloud. */
+  easy: string;
+  /** Largest ring size that keeps this move's rings apart. */
+  maxSize?: number;
   /** Demo viewing angle in degrees (0 = facing the camera). */
   yaw: number;
   /** True when the ball ends in the other hand, so the next rep starts from that side. */
@@ -54,21 +59,21 @@ const IO: [V3, V3, V3] = [v(0.27, 0.33, 0.08), v(0.06, 0.33, 0.2), v(0.33, 0.1, 
 export const MOVES: Move[] = [
   {
     id: 'insideout', name: 'Inside-Out', icon: '↩️', blurb: 'Fake the crossover, then push it back out — all with one hand.',
-    stand: 'Turn sideways, about halfway, with your dribbling hand closest to the camera.', yaw: 50, alternates: false,
+    stand: 'Turn sideways, about halfway, with your dribbling hand closest to the camera.', easy: 'Stand sideways. Push the ball in, then back out.', yaw: 50, alternates: false,
     spots: IO, steps: ['Start outside your foot', 'Roll it in toward the middle', 'Push it back out and down'],
     period: 1.15, crouch: 0.45, pitch: 0.35, feet: wide,
     ball: (u) => (u < 0.35 ? mix(IO[0], IO[1], sm(u / 0.35)) : u < 0.68 ? mix(IO[1], IO[2], sm((u - 0.35) / 0.33)) : mix(IO[2], IO[0], sm((u - 0.68) / 0.32))),
   },
   {
     id: 'crossover', name: 'Crossover', icon: '↔️', blurb: 'Snap the ball low across your body to the other hand.',
-    stand: 'Face the camera, feet wide.', yaw: 0, alternates: true,
+    stand: 'Face the camera, feet wide.', easy: 'Bounce the ball across to your other hand.', yaw: 0, alternates: true,
     spots: [v(0.25, 0.3, 0.1), v(0, 0.08, 0.16), v(-0.25, 0.3, 0.1)], steps: ['Ball outside your knee', 'Low bounce in the middle', 'Catch it outside the other knee'],
     period: 0.95, crouch: 0.55, pitch: 0.3, feet: wide,
     ball: (u) => { const b = bounce(u, 0.06); return { ...b, z: b.z + 0.1 }; },
   },
   {
     id: 'legs', name: 'Between the Legs', icon: '🦵', blurb: 'Split your feet and bounce it through the gap.',
-    stand: 'Face the camera with one foot well in front of the other.', yaw: 0, alternates: true, split: true,
+    stand: 'Face the camera with one foot well in front of the other.', easy: 'Big step. Bounce the ball between your feet.', yaw: 0, alternates: true, split: true,
     spots: [v(0.25, 0.3), v(0, 0.08), v(-0.25, 0.3)], steps: ['Ball outside your hip', 'Bounce it between your feet', 'Catch it on the other side'],
     period: 1.05, crouch: 0.6, pitch: 0.3,
     feet: (lead) => ({ l: v(0.17, lead > 0 ? -0.02 : 0.06, 0.17 * lead), r: v(-0.17, lead > 0 ? 0.06 : -0.02, -0.17 * lead) }),
@@ -76,20 +81,31 @@ export const MOVES: Move[] = [
   },
   {
     id: 'behind', name: 'Behind the Back', icon: '🔙', blurb: 'Wrap it around your hips and bounce it behind you.',
-    stand: 'Face the camera, feet wide so the ball can be seen behind you.', yaw: 0, alternates: true, hidden: true,
+    stand: 'Face the camera, feet wide so the ball can be seen behind you.', easy: 'Bounce the ball behind you to your other hand.', yaw: 0, alternates: true, hidden: true,
     spots: [v(0.25, 0.3), v(0, 0.09, -0.2), v(-0.25, 0.3)], steps: ['Ball beside your hip', 'Bounce it behind you', 'Catch it at the other hip'],
     period: 1.1, crouch: 0.4, pitch: 0.12, feet: wide,
     ball: (u) => bounce(u, -0.2),
   },
   {
     id: 'figure8', name: 'Figure Eights', icon: '♾️', blurb: 'Weave the ball around both legs in an 8.',
-    stand: 'Face the camera, feet very wide, and stay low.', yaw: 0, alternates: true,
+    stand: 'Face the camera, feet very wide, and stay low.', easy: 'Feet wide. Roll the ball around both legs.', yaw: 0, alternates: true,
     spots: [v(0.29, 0.14), v(0, 0.14), v(-0.29, 0.14)], steps: ['Outside one leg', 'Through the middle', 'Outside the other leg'],
     period: 1.0, crouch: 0.7, pitch: 0.85, feet: wide,
     ball: (u) => v(0.29 * Math.cos(Math.PI * u), 0.09 + 0.1 * Math.abs(Math.cos(2 * Math.PI * u)), 0.15 * Math.sin(2 * Math.PI * u)),
   },
 ];
-export const moveById = (id: string) => MOVES.find((m) => m.id === id) ?? MOVES[0];
+
+/** A plain dribble, for the youngest players. */
+export const POUND: Move = {
+  id: 'pound', name: 'Simple Dribble', icon: '⛹️', blurb: 'Push the ball down, let it bounce back up.',
+  stand: 'Face the camera, knees bent.', easy: 'Push the ball down to the floor. Use one hand.', yaw: 0, alternates: false, maxSize: 1.1,
+  spots: [v(0.28, 0.44, 0.08), v(0.28, 0.25, 0.08), v(0.28, 0.06, 0.08)], steps: ['Ball by your hip', 'Push it down', 'Bounce it on the floor'],
+  period: 0.85, crouch: 0.3, pitch: 0.15, feet: wide,
+  ball: (u) => v(0.28, 0.06 + 0.4 * Math.abs(Math.cos(Math.PI * u)), 0.08),
+};
+/** The moves each age group plays. */
+export const movesFor = (g: AgeGroup): Move[] => (g === 'mini' ? [POUND, moveById('crossover'), moveById('insideout')] : MOVES);
+export const moveById = (id: string) => [...MOVES, POUND].find((m) => m.id === id) ?? MOVES[0];
 
 /** A spot for a rep that starts on `side` (+1 = athlete's left), with x along the athlete's left. */
 export const sided = (p: V3, side: number): V3 => ({ ...p, x: p.x * side });
