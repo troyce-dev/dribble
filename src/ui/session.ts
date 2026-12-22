@@ -143,7 +143,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
       lastVideoTime = video.currentTime;
       // Ball detection alternates: full frame on even frames, zoomed hoop region (shooting) on odd ones.
       const shoot = drill instanceof ShootingDrill && drill.calibrated;
-      const wantBall = drill.needsBall && (frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
+      const wantBall = drill.needsBall && (drill.trackBallClosely || frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
       try {
         det = vision.detect(video, t, wantBall);
         if (shoot) {

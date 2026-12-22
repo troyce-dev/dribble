@@ -1,4 +1,4 @@
-import { Drill, DIFF, Popups, fmtTime, glowCircle, label, ringProgress, type Hud, type SimHint } from './base';
+import { Drill, DIFF, Popups, fmtTime, openRing, label, type Hud, type SimHint } from './base';
 import type { Frame, Pt, StatLine } from '../core/types';
 import { L, clamp, handTip, hipMid, legsVisible, mean, median, shoulderWidth, torso, torsoVisible, ankleMid } from '../core/pose';
 import { JumpDetector } from '../analysis/jump';
@@ -176,9 +176,7 @@ export class AgilityDrill extends Drill {
       label(g, this.side > 0 ? '➡' : '⬅', { x: f.w / 2 + this.side * 70, y: f.h * 0.22 }, 64, '#FF7A1A');
     } else if (this.kind === 'reaction' && this.marker) {
       const m = this.marker;
-      const col = m.type === 'jump' ? '#FFD84D' : m.type === 'low' ? '#B98CFF' : '#4DD2FF';
-      glowCircle(g, m.p, m.r, col, 0.25, 4);
-      ringProgress(g, m.p, m.r * 1.2, 1 - (f.t - m.born) / (this.diff.life * 1000 + 800), '#fff');
+      openRing(g, m.p, m.r, { frac: 1 - (f.t - m.born) / (this.diff.life * 1000 + 800) });
       label(g, m.type === 'jump' ? 'JUMP' : m.type === 'low' ? 'LOW' : 'TAP', m.p, m.r * 0.5);
     } else if (this.kind === 'star') {
       const txt = this.cue === 'BACK' ? '⟲ BACK TO CENTER' : this.cue ? { LEFT: '⬅ LEFT', RIGHT: 'RIGHT ➡', FORWARD: '⬆ SPRINT UP', JUMP: '⤒ JUMP', BACK: '' }[this.cue] : '';

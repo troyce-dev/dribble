@@ -23,6 +23,9 @@ No video leaves the phone, and stats are stored only in the browser.
 
 ## Games, players & competition
 
+- **⭐ Skill Challenge** — inside-out, crossover, between the legs, behind the back and figure eights, back to back. Each move shows three numbered open green rings around your body; take the ball through 1, 2, 3 in order. 10 points a ring, +20 for a clean rep. A short demo plays before each move, and any move can be practiced on its own.
+  - Rings are defined in 3-D body space (`src/pro/moves.ts`) and turn with you, so inside-out works from a sideways angle.
+  - If the ball blurs out or goes behind you, ring 2 is credited when it reappears in ring 3 within 0.7 s. Between the legs also needs split feet.
 - **🎮 Dribble Rush (endless arcade)** — keep dribbling and smash the buttons that pop up around you. Every 5 hits you level up and buttons appear faster and smaller (3.0 s → 0.65 s). No clock: miss one button and it's game over. The game tells you the level you reached and your record to beat.
 - **Floor Spot Race** — dribble side to side across the floor, stepping on point spots (10–50, gold 100). Each spot shows the hand you must be dribbling with (L/R), so you switch hands on the move. Finish fast for a time bonus.
 - **Between-the-Legs Timer** — counts every between-the-legs and times the gap between each one (fastest, average, per minute).
@@ -30,7 +33,7 @@ No video leaves the phone, and stats are stored only in the browser.
 - **🏆 Compete tab**
   - *Head-to-Head*: two players side by side on one camera (landscape, ~10 ft back), each on half the screen. Race, Dribble Rush, AR Targets, Between-the-Legs, Shuffle or Reaction. The winner gets +100 XP.
   - *Pass & Play tournament*: 2–8 players take turns on any drill (shooting and graded pro workouts included) over 1–3 rounds, with live standings.
-- **Pro player demo** — every Pro Workout has a slot for an NBA player's clip. Tap "Find an NBA demo on YouTube", paste the link (or pick a video from your device), and it plays above the animated breakdown. No NBA footage ships with the app; you choose the clip.
+- **Built-in demos** — a drawn 3-D player demonstrates every dribble move, with slow motion, a side angle and either hand. No videos to find or link.
 
 ## How the shot science works
 

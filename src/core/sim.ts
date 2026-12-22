@@ -6,6 +6,8 @@ import type { Ball, Hand, Pt } from './types';
 import type { Drill, SimHint } from '../drills/base';
 import { buildFig, drawBall, drawFig, toLandmarks, type Fig, type P2 } from '../pro/figure';
 import { focalFromFov, G } from '../analysis/court';
+import { movePose } from '../pro/moves';
+import { SkillDrill } from '../drills/skill';
 import { workoutById, legsDemo } from '../pro/workouts';
 import { store } from './storage';
 
@@ -15,7 +17,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** One simulated front-camera athlete living in a horizontal region of the screen. */
 class Athlete {
-  hipX = 0; scaleK = 1; reach: P2 | null = null; jumpT = -10; lookDownUntil = 0; reachDelay = 0; lastTarget = '';
+  pace = rnd(0.8, 1); hipX = 0; scaleK = 1; reach: P2 | null = null; jumpT = -10; lookDownUntil = 0; reachDelay = 0; lastTarget = '';
   dribbleHand: Hand = 'right'; switchAt = 0; pendingHand: Hand | null = null;
   constructor(public src: SimSource, public x0: number, public rw: number, public sizeK: number) {}
 
@@ -38,6 +40,13 @@ class Athlete {
     const approach = (cur: P2 | null, goal: P2, k: number): P2 => (cur ? { x: cur.x + (goal.x - cur.x) * k, y: cur.y + (goal.y - cur.y) * k } : { ...goal });
     const mode = drill.mode;
     const cfg = drill.cfg;
+    if (drill instanceof SkillDrill) {
+      const { move } = drill.stage;
+      const ready = !live || drill.stageT < 0;
+      // Pace drifts a little, like a real athlete.
+      const fig = movePose(move, Math.max(0, drill.stageT) * this.pace + 0.15 * Math.sin(sec * 0.6), cfg.hand, live ? undefined : 0, ready);
+      return { fig, headDrop: 0 };
+    }
     if (mode === 'pro') {
       const w = workoutById((drill as any).w.id);
       const jitter = 0.97 + 0.03 * Math.sin(sec * 0.7);
@@ -155,7 +164,7 @@ export class SimSource {
       const place = a.place;
       this.g.fillStyle = 'rgba(0,0,0,0.25)';
       this.g.beginPath(); this.g.ellipse(place({ x: (fig.aL.x + fig.aR.x) / 2, y: 0 }).x, a.floorY, a.s * 0.17, a.s * 0.03, 0, 0, Math.PI * 2); this.g.fill();
-      drawFig(this.g, fig, place, a.s, '#ffffff', this.athletes.length > 1 && a.x0 > 0 ? '#1f6feb' : '#ff7a1a');
+      drawFig(this.g, fig, place, a.s, this.athletes.length > 1 && a.x0 > 0 ? '#1f6feb' : '#ff7a1a');
       const norm = (p: P2): Pt => { const q = place(p); return { x: q.x / this.w + rnd(-0.0015, 0.0015), y: q.y / this.h + rnd(-0.0015, 0.0015) }; };
       poses.push(toLandmarks(fig, norm, headDrop));
       if (fig.ball) balls.push({ ...norm(fig.ball), r: (fig.ballR! * a.s) / Math.max(this.w, this.h), score: 0.8 });
@@ -259,7 +268,7 @@ export class SimSource {
     const back = !ballP || ballP.Z > s.Z;
     const drawBallW = () => { if (!ballP) return; const p = this.proj(ballP.X, ballP.H, ballP.Z); drawBall(this.g, p, Math.max(2.5, (this.cam.f * 0.39) / ballP.Z)); };
     if (back) drawBallW();
-    drawFig(this.g, fig, placeBody, scale, '#f4d2b0', '#1f6feb');
+    drawFig(this.g, fig, placeBody, scale, '#1f6feb');
     if (!back) drawBallW();
     this.drawNetFront(netMotion > 0.05 ? sec : 0);
     const norm = (p: P2): Pt => { const q = placeBody(p); return { x: q.x / this.w, y: q.y / this.h }; };

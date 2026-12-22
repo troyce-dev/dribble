@@ -102,7 +102,8 @@ input, select { font: inherit; color: var(--text); background: var(--panel2); bo
 .loading { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--bg); }
 .spinner { width: 46px; height: 46px; border-radius: 50%; border: 4px solid var(--panel2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; margin: 0 auto 14px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.demo-tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 80px); font-size: 11px; font-weight: 800; letter-spacing: 0.1em; background: rgba(155,107,255,0.8); padding: 4px 10px; border-radius: 8px; pointer-events: none; }
+.demo-tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 80px); font-size: 11px; font-weight: 800; letter-spacing: 0.1em; background: rgba(155,107,255,0.8); padding: 4px 10px; border-radius: 8px; pointer-events: none; white-space: nowrap; }
+.session:not(:has(.actions button)) .demo-tag { bottom: calc(var(--safe-b) + 6px); }
 .reel canvas { width: 100%; border-radius: 16px; background: #000; display: block; }
 .turn-tag { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t) + 62px); font-size: 12px; font-weight: 900; letter-spacing: 0.06em; background: rgba(255,122,26,0.9); color: #1a0d00; padding: 4px 12px; border-radius: 8px; pointer-events: none; white-space: nowrap; }
 table.vs { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -113,9 +114,6 @@ table.vs th { font-weight: 900; }
 .profile-chip { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-weight: 800; font-size: 14px; }
 .profile-chip .a { font-size: 20px; width: 32px; height: 32px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; }
 .nav button { padding: 4px 8px; }
-.video-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
-.video-wrap iframe, .video-wrap video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; }
-a.btn { text-decoration: none; }
-.row > input { flex: 1; min-width: 0; }
 .item.arcade { background: linear-gradient(110deg, #2a0f4d, #5b1fa8 55%, #ff3d7f); border-color: rgba(255,255,255,0.15); }
-.item.arcade span { font-weight: 900; color: #ffd84d; }
+.item.skill { background: linear-gradient(110deg, #06351a, #0b7a3b); border-color: rgba(57,255,106,0.45); }
+.item.arcade span, .item.skill span { font-weight: 900; color: #ffd84d; }

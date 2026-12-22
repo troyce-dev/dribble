@@ -1,4 +1,4 @@
-import { Drill, DIFF, Popups, fmtTime, label, type Hud, type SimHint } from './base';
+import { Drill, DIFF, Popups, RING_GREEN, fmtTime, label, openRing, type Hud, type SimHint } from './base';
 import type { Frame, Hand, Pt, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
 import { L, ankleMid, hipMid, legsVisible, median, other, torso, torsoVisible } from '../core/pose';
@@ -154,10 +154,8 @@ export class FloorRaceDrill extends Drill {
       const c = this.spotPos(s, f);
       const rx = this.tor * 0.5 * this.diff.size, ry = this.tor * 0.2 * this.diff.size + 10;
       g.save();
-      g.globalAlpha = s.hit ? 0.25 : 1;
-      g.fillStyle = s.gold ? 'rgba(255,216,77,0.45)' : HAND_COLOR[s.hand] + '66';
-      g.strokeStyle = s.gold ? '#FFD84D' : HAND_COLOR[s.hand]; g.lineWidth = 4;
-      g.beginPath(); g.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.globalAlpha = s.hit ? 0.2 : 1;
+      openRing(g, c, rx, { ry, lw: 6, color: s.gold ? '#FFD84D' : RING_GREEN });
       g.restore();
       if (!s.hit) {
         label(g, String(s.value), { x: c.x, y: c.y - ry - 16 }, 24, s.gold ? '#FFD84D' : '#fff');

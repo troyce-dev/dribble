@@ -11,6 +11,7 @@ import { ShootingDrill } from '../drills/shooting';
 import { ProDrill } from '../drills/pro';
 import { HeadToHeadDrill } from '../drills/h2h';
 import { RushDrill } from '../drills/rush';
+import { SkillDrill } from '../drills/skill';
 import { WORKOUTS } from '../pro/workouts';
 import type { SessionSummary } from '../core/types';
 import { floorSetupSvg } from './illus';
@@ -22,6 +23,7 @@ export interface CompeteDrill { id: string; name: string; h2h: boolean; make: (c
 export const COMPETE_DRILLS: CompeteDrill[] = [
   { id: 'race', name: 'Floor Spot Race', h2h: true, make: (c) => new FloorRaceDrill(4, c), note: 'First across 4 lengths with the most spot points' },
   { id: 'rush', name: '🎮 Dribble Rush', h2h: true, make: (c) => new RushDrill(c), note: 'Endless — last one standing (highest level) wins' },
+  { id: 'skill', name: '⭐ Skill Challenge', h2h: true, make: (c) => new SkillDrill(15, c), note: 'Five moves, three rings each, most points wins' },
   { id: 'targets', name: 'AR Targets', h2h: true, make: (c) => new HandlingDrill(60, true, c) },
   { id: 'legs', name: 'Between-the-Legs', h2h: true, make: (c) => new BetweenLegsDrill(30, c), note: 'Most between-the-legs in 30 s (faster reps score more)' },
   { id: 'shuffle', name: 'Lateral Shuffle', h2h: true, make: (c) => new AgilityDrill('shuffle', 30, c) },

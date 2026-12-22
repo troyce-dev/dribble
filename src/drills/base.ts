@@ -11,7 +11,7 @@ export interface Hud {
   banner?: { text: string; tone: 'good' | 'bad' | 'warn' | 'info' } | null;
 }
 
-export interface SimHint { kind: 'reach' | 'move' | 'jump' | 'forward' | 'back' | 'center' | 'race' | 'legs'; target?: Pt; hand?: 'left' | 'right' }
+export interface SimHint { kind: 'reach' | 'move' | 'jump' | 'forward' | 'back' | 'center' | 'race' | 'legs' | 'skill'; target?: Pt; hand?: 'left' | 'right' }
 
 export interface ActionButton { id: string; label: string; tone?: 'good' | 'bad' | 'plain'; onClick: () => void }
 
@@ -22,6 +22,8 @@ export abstract class Drill {
   abstract facing: Facing;
   needsBall = false;
   needsLegs = false;
+  /** Look for the ball on every camera frame, for drills that follow its path. */
+  trackBallClosely = false;
   /** How many athletes the camera must track. */
   players = 1;
   /** The athlete's profile settings (hand, height, difficulty…). */
@@ -63,19 +65,21 @@ export function fmtTime(sec: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function glowCircle(g: CanvasRenderingContext2D, p: Pt, r: number, color: string, fill = 0.25, lw = 4) {
-  g.save();
-  g.shadowColor = color; g.shadowBlur = r * 0.6;
-  g.strokeStyle = color; g.lineWidth = lw;
-  g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.stroke();
-  g.globalAlpha = fill; g.fillStyle = color; g.fill();
-  g.restore();
-}
+export const RING_GREEN = '#39FF6A';
 
-export function ringProgress(g: CanvasRenderingContext2D, p: Pt, r: number, frac: number, color: string, lw = 5) {
+/**
+ * The app's target marker: a thick, open green ring. A dark edge on both sides keeps it
+ * readable on any gym floor or wall. `frac` (0..1) drains the ring as time runs out.
+ */
+export function openRing(g: CanvasRenderingContext2D, p: Pt, r: number, o: { color?: string; frac?: number; ry?: number; lw?: number } = {}) {
+  const lw = o.lw ?? Math.max(6, r * 0.17), ry = o.ry ?? r, color = o.color ?? RING_GREEN;
+  const path = (k = 1) => { g.beginPath(); g.ellipse(p.x, p.y, r, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); };
   g.save();
-  g.strokeStyle = color; g.lineWidth = lw; g.lineCap = 'round';
-  g.beginPath(); g.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, frac))); g.stroke();
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = lw + 5; path(); g.stroke();
+  if (o.frac !== undefined) { g.globalAlpha = 0.35; g.strokeStyle = color; g.lineWidth = lw; path(); g.stroke(); g.globalAlpha = 1; }
+  const k = Math.max(0, Math.min(1, o.frac ?? 1));
+  if (k > 0) { g.strokeStyle = color; g.lineWidth = lw; path(k); g.stroke(); }
   g.restore();
 }
 
@@ -104,7 +108,7 @@ export class Popups {
 }
 
 export const DIFF = {
-  rookie: { life: 4.2, size: 1.25, cones: 0.26 },
+  rookie: { life: 4.2, size: 1.3, cones: 0.26 },
   pro: { life: 3.0, size: 1.0, cones: 0.32 },
   elite: { life: 2.1, size: 0.82, cones: 0.38 },
 };

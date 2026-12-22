@@ -1,4 +1,4 @@
-import { Drill, DIFF, Popups, fmtTime, glowCircle, label, ringProgress, type Hud, type SimHint } from './base';
+import { Drill, DIFF, Popups, RING_GREEN, fmtTime, label, openRing, type Hud, type SimHint } from './base';
 import type { Frame, Hand, Pt, StatLine } from '../core/types';
 import { L, clamp, handTip, mean, other, torso, torsoVisible } from '../core/pose';
 import { DribbleTracker } from '../analysis/dribble';
@@ -59,7 +59,7 @@ export class HandlingDrill extends Drill {
     const pos = this.place(sh, dir, rel, f);
     const n = this.hits + this.misses;
     this.target = {
-      p: pos, r: 0.3 * tor * this.diff.size, born: f.t,
+      p: pos, r: 0.34 * tor * this.diff.size, born: f.t,
       life: Math.max(1.4, this.diff.life - Math.min(this.combo, 10) * 0.06) * 1000,
       gold: n > 0 && n % 7 === 6, rel,
     };
@@ -68,7 +68,7 @@ export class HandlingDrill extends Drill {
   private place(sh: Pt, dir: number, rel: { ang: number; rad: number }, f: Frame): Pt {
     const a = (rel.ang * Math.PI) / 180;
     return {
-      x: clamp(sh.x + dir * Math.cos(a) * rel.rad, 40, f.w - 40),
+      x: clamp(sh.x + dir * Math.cos(a) * rel.rad, 64, f.w - 64),
       y: clamp(sh.y - Math.sin(a) * rel.rad, 90, f.h - 60),
     };
   }
@@ -133,17 +133,16 @@ export class HandlingDrill extends Drill {
     }
     if (p && torsoVisible(p)) {
       const tip = handTip(p, this.offHand);
-      glowCircle(g, tip, 0.12 * torso(p), '#4DD2FF', 0.35, 3);
+      openRing(g, tip, 0.1 * torso(p), { color: '#4DD2FF', lw: 3 });
     }
     if (this.target) {
       const tg = this.target;
       const frac = 1 - (f.t - tg.born) / tg.life;
       const pulse = 1 + 0.06 * Math.sin(f.t / 90);
-      const col = tg.gold ? '#FFD84D' : '#FF7A1A';
+      const col = tg.gold ? '#FFD84D' : RING_GREEN;
       const dribbling = this.dribble.isDribbling(f.t);
-      glowCircle(g, tg.p, tg.r * pulse, dribbling ? col : '#777', 0.22, 4);
-      ringProgress(g, tg.p, tg.r * 1.18, frac, dribbling ? '#fff' : '#777', 4);
-      label(g, tg.gold ? '★' : '✋', tg.p, tg.r * 0.8, '#fff');
+      openRing(g, tg.p, tg.r * pulse, { color: dribbling ? col : '#999', frac });
+      if (tg.gold) label(g, '★', tg.p, tg.r * 0.8, col);
     }
     if (!this.dribble.isDribbling(f.t) && this.elapsed > 1.5) label(g, 'KEEP DRIBBLING', { x: f.w / 2, y: f.h * 0.3 }, 34, '#FFD84D');
     if (this.flash > 0) { g.save(); g.fillStyle = `rgba(124,255,178,${this.flash * 0.18})`; g.fillRect(0, 0, f.w, f.h); g.restore(); this.flash -= f.dt * 4; }

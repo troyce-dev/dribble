@@ -10,13 +10,14 @@ import { FloorRaceDrill } from '../drills/race';
 import { BetweenLegsDrill } from '../drills/legs';
 import { RushDrill } from '../drills/rush';
 import { WORKOUTS, workoutById } from '../pro/workouts';
-import { drawDemo } from '../pro/demo';
+import { drawDemo, drawMove } from '../pro/demo';
 import { floorSetupSvg, tripodSetupSvg } from './illus';
 import { say } from '../core/audio';
 import type { Drill } from '../drills/base';
 import { compete } from './compete';
 import { profilesScreen } from './profiles';
-import { getDemo, setDemo, parseYouTube, youTubeEmbed, saveVideoFile, loadVideoFile, deleteVideoFile } from '../core/videos';
+import { SkillDrill } from '../drills/skill';
+import { MOVES, moveById, yawFor } from '../pro/moves';
 
 type Tab = 'train' | 'pro' | 'compete' | 'progress' | 'settings';
 
@@ -45,6 +46,7 @@ export function home() {
     const l = ch.launch;
     if (l.mode === 'pro' && l.drill) proDetail(l.drill);
     else if (l.mode === 'agility') setup('agility', l.drill);
+    else if (l.drill === 'skill') skillChallenge();
     else if (l.mode === 'handling') setup('handling', l.drill);
     else if (l.mode !== 'pro') setup(l.mode);
     else proList();
@@ -63,6 +65,10 @@ export function home() {
       h('div.ic', {}, chDone ? '✅' : '🎯'),
       h('div.grow', {}, h('div.small.mute', {}, 'DAILY CHALLENGE · +150 XP'), h('b', {}, ch.text)),
       h('span.mute', {}, '›')),
+    h('button.item.skill', { style: { marginTop: '12px' }, onClick: skillChallenge },
+      h('div.ic', {}, '⭐'),
+      h('div.grow', {}, h('b', {}, 'Skill Challenge'), h('div.small', {}, store.data.bests.skillPoints ? `5 moves · Your best: ${store.data.bests.skillPoints} pts` : '5 moves · hit rings 1, 2, 3 for points')),
+      h('span', {}, 'PLAY ›')),
     h('button.item.arcade', { style: { marginTop: '12px' }, onClick: () => setup('handling', 'rush') },
       h('div.ic', {}, '🎮'),
       h('div.grow', {}, h('b', {}, 'Dribble Rush'), h('div.small', {}, store.data.bests.rushLevel ? `Endless arcade · Your best: Level ${store.data.bests.rushLevel}` : 'Endless arcade · gets faster every level')),
@@ -185,6 +191,7 @@ export function proList() {
   mount(h('div.screen', {},
     h('h1', {}, 'Pro Workouts'),
     h('p.mute', { style: { marginTop: 0 } }, 'Watch the demonstration, perform the move, and get graded on your execution.'),
+    h('h2', {}, 'Dribble moves'), moveList(proList),
     ...cats.map((c) => h('div', {}, h('h2', {}, c), h('div.list', {}, ...WORKOUTS.filter((w) => w.category === c).map((w) => {
       const gr = bestGrade(w.id);
       return h('button.item', { onClick: () => proDetail(w.id) },
@@ -218,8 +225,6 @@ export function proDetail(id: string) {
     h('button.back', { onClick: () => { cancelAnimationFrame(raf); proList(); } }, '‹ Pro Workouts'),
     h('h1', {}, w.name),
     h('p.mute', { style: { marginTop: 0 } }, `${w.category} · ${w.duration}s${w.targetReps ? ` · ${w.targetReps} reps` : ''}`),
-    proVideoCard(id, w.name),
-    h('h3', { style: { margin: '16px 0 8px' } }, '🦴 Animated breakdown'),
     c,
     h('div.row', { style: { marginTop: '10px' } },
       h('button.btn.ghost.small', { onClick: () => { unlockAudio(); voiceOn = !voiceOn; lastCue = ''; } }, '🔊 Coach voice'),
@@ -232,50 +237,75 @@ export function proDetail(id: string) {
   tick();
 }
 
-/**
- * "Pro player demo" slot: plays an NBA player's clip of the move that the user links from
- * YouTube or picks from their device. (We don't ship NBA footage; you choose the clip.)
- */
-function proVideoCard(id: string, name: string): HTMLElement {
-  const card = h('div.card', { style: { marginTop: '12px' } });
-  const render = async () => {
-    const v = getDemo(id);
-    const head = h('div.row.spread', {}, h('h3', {}, '🎬 Pro player demo'), v ? h('button.chip', { onClick: async () => { if (v.kind === 'file') await deleteVideoFile(id); setDemo(id, null); render(); } }, 'Remove') : null);
-    if (v?.kind === 'youtube') {
-      card.replaceChildren(head, h('div.video-wrap', {}, h('iframe', { src: youTubeEmbed(v.id, v.start), allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin', title: `${name} pro demo` })),
-        h('p.mute.small', {}, 'Watch the pro, then hit Start — your reps are graded against the pro reference.'));
-      return;
-    }
-    if (v?.kind === 'file') {
-      const blob = await loadVideoFile(id);
-      if (blob) {
-        const vid = h('video', { controls: '', playsinline: '', loop: '', muted: '', src: URL.createObjectURL(blob) });
-        card.replaceChildren(head, h('div.video-wrap.file', {}, vid), h('p.mute.small', {}, v.name));
-        return;
-      }
-    }
-    const input = h('input', { placeholder: 'Paste a YouTube link (e.g. an NBA player doing this move)', inputmode: 'url' }) as HTMLInputElement;
-    const file = h('input', { type: 'file', accept: 'video/*', style: { display: 'none' }, onChange: async (e: Event) => {
-      const f = (e.target as HTMLInputElement).files?.[0];
-      if (!f) return;
-      if (f.size > 200 * 1024 * 1024) return toast('Please choose a clip under 200 MB');
-      await saveVideoFile(id, f); setDemo(id, { kind: 'file', name: f.name }); render();
-    } }) as HTMLInputElement;
-    const q = encodeURIComponent(`${name} NBA player breakdown basketball`);
-    card.replaceChildren(head,
-      h('p.mute.small', { style: { marginTop: 0 } }, 'Add a clip of an NBA player doing this move to watch before you start. Find one on YouTube, copy its link, and paste it here — or use a video from your device.'),
-      h('a.btn.ghost.small', { href: `https://www.youtube.com/results?search_query=${q}`, target: '_blank', rel: 'noopener', style: { width: '100%', marginBottom: '10px' } }, '🔎 Find an NBA demo on YouTube'),
-      h('div.row', {}, input, h('button.btn.small', { onClick: () => {
-        const yt = parseYouTube(input.value);
-        if (!yt) return toast('That doesn’t look like a YouTube link');
-        setDemo(id, { kind: 'youtube', id: yt.id, start: yt.start, url: input.value.trim() }); render();
-      } }, 'Save')),
-      h('button.btn.ghost.small', { style: { width: '100%', marginTop: '10px' }, onClick: () => file.click() }, '📁 Choose a video from this device'),
-      file,
-    );
-  };
+// ------------------------------------------------------------------ Skill Challenge
+export function skillChallenge() {
+  let work = 20;
+  const best = store.data.bests;
+  const chips = h('div.chips');
+  const render = () => chips.replaceChildren(...[15, 20, 30].map((v) => h(`button.chip${work === v ? '.on' : ''}`, { onClick: () => { work = v; render(); } }, `${v} s`)));
   render();
-  return card;
+  const go = (demo: boolean) => start(() => new SkillDrill(work), demo, skillChallenge);
+  mount(h('div.screen.nonav', {},
+    h('button.back', { onClick: home }, '‹ Back'),
+    h('h1', {}, 'Skill Challenge'),
+    h('p.mute', { style: { marginTop: 0 } }, 'Five moves in a row. Take the ball through green rings 1, 2 and 3 in order. Each ring is 10 points, and finishing all three adds 20.'),
+    best.skillPoints ? h('p', { style: { fontWeight: 800 } }, `Your best: ${best.skillPoints} points (per 20 s a move)`) : null,
+    h('div.card', {}, h('h3', {}, 'Time per move'), chips),
+    h('button.btn', { style: { marginTop: '14px' }, onClick: () => go(false) }, 'Start with camera'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => go(true) }, 'Try Demo Mode (no camera)'),
+    h('h2', {}, 'The moves'),
+    h('p.mute.small', { style: { marginTop: 0 } }, 'Tap a move to watch it and practice it on its own.'),
+    moveList(skillChallenge),
+    h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Setup'), h('ol.steps', {},
+      h('li', {}, 'Prop the device on the floor with the front camera facing you.'),
+      h('li', {}, 'Stand 8–10 ft back so you can see yourself from head to feet.'),
+      h('li', {}, 'Stand tall and face the camera for the countdown. A short demo plays before each move.'))),
+  ));
+}
+
+function moveList(back: () => void) {
+  return h('div.list', {}, ...MOVES.map((m) => {
+    const b = store.data.bests[`skill_${m.id}`];
+    return h('button.item', { onClick: () => moveDetail(m.id, back) },
+      h('div.ic', {}, m.icon), h('div.grow', {}, h('b', {}, m.name), h('div.mute.small', {}, m.blurb)),
+      b ? h('span.pill', {}, `${b} pts`) : h('span.mute', {}, '›'));
+  }));
+}
+
+export function moveDetail(id: string, from: () => void) {
+  const m = moveById(id);
+  const c = h('canvas') as HTMLCanvasElement;
+  const W = 340, H = 320;
+  c.width = W * 2; c.height = H * 2; c.style.width = '100%'; c.style.borderRadius = '16px';
+  const g = c.getContext('2d')!; g.scale(2, 2);
+  let raf = 0, t = 0, last = performance.now(), slow = false, hand = store.settings.hand;
+  let side = m.yaw > 0, turn = yawFor(m, hand);
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    const now = performance.now();
+    t += (Math.min(100, now - last) / 1000) * (slow ? 0.35 : 1); last = now;
+    const want = side ? ((hand === 'left' ? 1 : -1) * 50 * Math.PI) / 180 : 0;
+    turn += (want - turn) * 0.12;
+    drawMove(g, m, t, hand, { x: 0, y: 0, w: W, h: H }, turn);
+  };
+  const controls = h('div.chips', { style: { marginTop: '10px' } });
+  const render = () => controls.replaceChildren(
+    h(`button.chip${slow ? '.on' : ''}`, { onClick: () => { slow = !slow; render(); } }, 'Slow motion'),
+    h(`button.chip${side ? '.on' : ''}`, { onClick: () => { side = !side; render(); } }, 'Side angle'),
+    h('button.chip', { onClick: () => { hand = hand === 'left' ? 'right' : 'left'; render(); } }, `${hand === 'left' ? 'Left' : 'Right'} hand`));
+  render();
+  const back = () => moveDetail(id, from);
+  mount(h('div.screen.nonav', {},
+    h('button.back', { onClick: from }, '‹ Back'),
+    h('h1', {}, m.name),
+    h('p.mute', { style: { marginTop: 0 } }, m.blurb),
+    c, controls,
+    h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Your three spots'), h('ol.steps', {}, ...m.steps.map((s) => h('li', {}, s)))),
+    h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'How to stand'), h('p.mute', { style: { margin: 0 } }, m.stand)),
+    h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(() => new SkillDrill(30, undefined, [m]), false, back) }, 'Practice for 30 seconds'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(() => new SkillDrill(30, undefined, [m]), true, back) }, 'Try Demo Mode (no camera)'),
+  ), () => cancelAnimationFrame(raf));
+  tick();
 }
 
 // ------------------------------------------------------------------ Progress

@@ -1,4 +1,4 @@
-import { Drill, Popups, glowCircle, label, ringProgress, type Hud, type SimHint } from './base';
+import { Drill, Popups, label, openRing, type Hud, type SimHint } from './base';
 import type { Frame, Hand, Pt, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
 import { L, clamp, handTip, mean, torso, torsoVisible } from '../core/pose';
@@ -46,8 +46,8 @@ export class RushDrill extends Drill {
     const rad = (0.9 + Math.random() * 0.55) * tor * 1.1;
     const rel = { dx: side * Math.cos(ang) * rad, dy: -Math.sin(ang) * rad };
     const life = lifeForLevel(this.level);
-    const r = Math.max(0.17, 0.3 - (this.level - 1) * 0.012) * tor;
-    this.btn = { p: { x: clamp(sh.x + rel.dx, 40, f.w - 40), y: clamp(sh.y + rel.dy, 110, f.h - 60) }, r, born: f.t, life, hand: 'any', rel };
+    const r = Math.max(0.2, 0.34 - (this.level - 1) * 0.012) * tor;
+    this.btn = { p: { x: clamp(sh.x + rel.dx, 64, f.w - 64), y: clamp(sh.y + rel.dy, 110, f.h - 60) }, r, born: f.t, life, hand: 'any', rel };
   }
 
   update(f: Frame) {
@@ -63,7 +63,7 @@ export class RushDrill extends Drill {
     const b = this.btn;
     // Follow the body so the button stays reachable.
     const sh = { x: (p[L.leftShoulder].x + p[L.rightShoulder].x) / 2, y: (p[L.leftShoulder].y + p[L.rightShoulder].y) / 2 };
-    b.p.x += (clamp(sh.x + b.rel.dx, 40, f.w - 40) - b.p.x) * 0.15;
+    b.p.x += (clamp(sh.x + b.rel.dx, 64, f.w - 64) - b.p.x) * 0.15;
     b.p.y += (clamp(sh.y + b.rel.dy, 110, f.h - 60) - b.p.y) * 0.15;
     if (!dribbling) { b.born += f.dt * 1000; return; } // frozen until you dribble again
     const tips = [handTip(p, 'left'), handTip(p, 'right')];
@@ -97,12 +97,8 @@ export class RushDrill extends Drill {
     if (this.btn) {
       const b = this.btn;
       const frac = 1 - (f.t - b.born) / b.life;
-      const hue = Math.round(120 * Math.max(0, frac)); // green -> red as time runs out
-      const col = `hsl(${hue}, 95%, 55%)`;
       const pulse = 1 + 0.08 * Math.sin(f.t / (60 - Math.min(40, this.level * 3)));
-      glowCircle(g, b.p, b.r * pulse, col, 0.35, 5);
-      ringProgress(g, b.p, b.r * 1.22, frac, '#fff', 5);
-      label(g, '●', b.p, b.r * 0.9, '#fff');
+      openRing(g, b.p, b.r * pulse, { frac });
     }
     if (!this.dribble.isDribbling(f.t, 1500) && this.elapsed > 1.5 && !this.done) label(g, 'KEEP DRIBBLING', { x: f.w / 2, y: f.h * 0.3 }, 30, '#FFD84D');
     const since = f.t - this.levelFlashT;

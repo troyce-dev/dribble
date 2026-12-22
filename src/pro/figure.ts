@@ -4,11 +4,14 @@
  */
 import type { Pt } from '../core/types';
 
-export interface P2 { x: number; y: number }
+/** `z` (optional) is depth toward the camera, used to draw near parts over far ones. */
+export interface P2 { x: number; y: number; z?: number }
 export interface Fig {
   head: P2; sL: P2; sR: P2; eL: P2; eR: P2; wL: P2; wR: P2;
   hL: P2; hR: P2; kL: P2; kR: P2; aL: P2; aR: P2;
   ball?: P2; ballR?: number; view: 'front' | 'side';
+  /** Body turn in radians (0 = facing the camera). */
+  yaw?: number;
 }
 
 export const UPPER = 0.17, FORE = 0.165, THIGH = 0.245, SHIN = 0.25;
@@ -77,8 +80,9 @@ export function toLandmarks(f: Fig, place: (p: P2) => Pt, headDrop = 0): Pt[] {
   const P = (p: P2, v = 0.99) => ({ ...place(p), v });
   const out: Pt[] = new Array(33);
   const h = f.head;
-  const sideX = f.view === 'front' ? 0.035 : 0.01;
-  out[0] = P({ x: h.x + (f.view === 'side' ? 0.03 : 0), y: h.y - 0.005 - headDrop * 0.05 });
+  const yaw = f.yaw ?? 0, turn = -Math.sin(yaw) * 0.05;
+  const sideX = f.view === 'front' ? 0.035 * Math.cos(yaw) : 0.01;
+  out[0] = P({ x: h.x + (f.view === 'side' ? 0.03 : turn), y: h.y - 0.005 - headDrop * 0.05 });
   for (const i of [1, 2, 3]) out[i] = P({ x: h.x + 0.017, y: h.y + 0.012 });
   for (const i of [4, 5, 6]) out[i] = P({ x: h.x - 0.017, y: h.y + 0.012 });
   out[7] = P({ x: h.x + sideX, y: h.y + 0.004 });
@@ -97,39 +101,64 @@ export function toLandmarks(f: Fig, place: (p: P2) => Pt, headDrop = 0): Pt[] {
   return out;
 }
 
-/** Draws a stylized athlete on a canvas. `place` maps body units to canvas pixels. */
-export function drawFig(g: CanvasRenderingContext2D, f: Fig, place: (p: P2) => P2, scale: number, color = '#ffffff', jersey = '#ff7a1a') {
-  const P = (p: P2) => place(p);
-  const line = (a: P2, b: P2, w: number, c: string) => {
-    const A = P(a), B = P(b);
-    g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+const SKIN = '#a9683f', SKIN_DARK = '#7d4a2b', TRIM = '#ffffff';
+
+/** Draws the athlete on a canvas. `place` maps body units to canvas pixels. */
+export function drawFig(g: CanvasRenderingContext2D, f: Fig, place: (p: P2) => P2, scale: number, jersey = '#ff7a1a') {
+  const side = f.view === 'side';
+  const at = (a: P2, b: P2, k: number): P2 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+  const stroke = (a: P2, b: P2, w: number, c: string) => {
+    const A = place(a), B = place(b);
+    g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
   };
-  const limb = scale * 0.045;
-  const far = f.view === 'side' ? 'rgba(255,255,255,0.55)' : color;
-  // Far side first in side view.
-  line(f.hR, f.kR, limb, far); line(f.kR, f.aR, limb * 0.9, far);
-  line(f.sR, f.eR, limb * 0.85, far); line(f.eR, f.wR, limb * 0.75, far);
-  // Torso (jersey)
-  const sl = P(f.sL), sr = P(f.sR), hl = P(f.hL), hr = P(f.hR);
-  g.fillStyle = jersey;
-  g.beginPath();
-  const pad = f.view === 'side' ? scale * 0.05 : scale * 0.015;
-  g.moveTo(sl.x + pad, sl.y); g.lineTo(sr.x - pad, sr.y); g.lineTo(hr.x - pad, hr.y); g.lineTo(hl.x + pad, hl.y); g.closePath();
-  g.fill();
-  g.strokeStyle = jersey; g.lineWidth = scale * 0.06; g.lineJoin = 'round'; g.stroke();
-  line(f.hL, f.kL, limb, color); line(f.kL, f.aL, limb * 0.9, color);
-  line(f.sL, f.eL, limb * 0.85, color); line(f.eL, f.wL, limb * 0.75, color);
-  // Shoes
-  for (const a of [f.aR, f.aL]) {
-    const A = P(a); g.fillStyle = '#111'; g.beginPath();
-    g.ellipse(A.x + (f.view === 'side' ? scale * 0.025 : 0), A.y + scale * 0.012, scale * 0.04, scale * 0.018, 0, 0, Math.PI * 2); g.fill();
+  /** Limb segment with a dark edge so crossing limbs stay readable. */
+  const limb = (a: P2, b: P2, w: number, c: string) => { stroke(a, b, w * scale + Math.max(2, scale * 0.012), 'rgba(15,18,28,0.9)'); stroke(a, b, w * scale, c); };
+  const depth = (...ps: P2[]) => ps.reduce((n, p) => n + (p.z ?? 0), 0) / ps.length;
+  const parts: { z: number; draw: () => void }[] = [];
+  const add = (z: number, draw: () => void) => parts.push({ z, draw });
+
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  // Without depth information the right side is the far side and the body faces us.
+  const far = side ? -0.2 : 0;
+  for (const [h, k, a, bias] of [[f.hR, f.kR, f.aR, far], [f.hL, f.kL, f.aL, 0]] as [P2, P2, P2, number][]) {
+    const c = bias ? SKIN_DARK : SKIN;
+    add(depth(k, a) + bias - 0.01, () => {
+      limb(k, a, 0.042, c);
+      stroke(at(k, a, 0.72), a, scale * 0.044, TRIM); // sock
+      const A = place(a);
+      g.fillStyle = '#12151f'; g.strokeStyle = TRIM; g.lineWidth = Math.max(1, scale * 0.006);
+      g.beginPath(); g.ellipse(A.x + (side ? scale * 0.025 : 0), A.y + scale * 0.014, scale * 0.045, scale * 0.024, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    });
+    add(depth(h, k) + bias, () => { limb(h, k, 0.052, c); limb(h, at(h, k, 0.72), 0.078, jersey); });
   }
-  // Head
-  const H = P(f.head);
-  g.fillStyle = color; g.beginPath(); g.arc(H.x, H.y, scale * 0.06, 0, Math.PI * 2); g.fill();
-  // Ball
-  if (f.ball) drawBall(g, P(f.ball), (f.ballR ?? 0.06) * scale);
+  for (const [s, e, w, bias] of [[f.sR, f.eR, f.wR, far], [f.sL, f.eL, f.wL, side ? 0.2 : 0]] as [P2, P2, P2, number][]) {
+    const c = bias < 0 ? SKIN_DARK : SKIN;
+    // Arms hang in front of the chest unless depth says they are behind it.
+    add(depth(e, w) + bias + 0.03, () => {
+      limb(s, e, 0.042, c); limb(e, w, 0.035, c);
+      const W = place(w); g.fillStyle = c; g.beginPath(); g.arc(W.x, W.y, scale * 0.024, 0, Math.PI * 2); g.fill();
+    });
+  }
+  add(depth(f.sL, f.sR, f.hL, f.hR), () => {
+    const q = [f.sL, f.sR, f.hR, f.hL].map(place);
+    const pad = scale * (side ? 0.1 : 0.055);
+    g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+    g.strokeStyle = 'rgba(15,18,28,0.9)'; g.lineWidth = pad + Math.max(2, scale * 0.012); g.stroke();
+    g.strokeStyle = jersey; g.fillStyle = jersey; g.lineWidth = pad; g.stroke(); g.fill();
+    stroke(at(f.hL, f.sL, 0.04), at(f.hR, f.sR, 0.04), scale * 0.016, TRIM); // waistband
+  });
+  add(depth(f.head) + 0.02, () => {
+    stroke(at(f.sL, f.sR, 0.5), f.head, scale * 0.045, SKIN_DARK);
+    const H = place(f.head), r = scale * 0.058;
+    g.fillStyle = SKIN; g.strokeStyle = 'rgba(15,18,28,0.9)'; g.lineWidth = Math.max(1, scale * 0.006);
+    g.beginPath(); g.ellipse(H.x, H.y, r * 0.86, r, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#1b130e'; g.beginPath(); g.ellipse(H.x, H.y, r * 0.88, r * 1.02, 0, Math.PI * 1.06, Math.PI * 1.94); g.fill();
+    g.fillStyle = TRIM; g.fillRect(H.x - r * 0.84, H.y - r * 0.36, r * 1.68, r * 0.2); // headband
+  });
+  if (f.ball) { const b = f.ball; add((b.z ?? 0.5) + 0.02, () => drawBall(g, place(b), (f.ballR ?? 0.06) * scale)); }
+  parts.sort((a, b) => a.z - b.z).forEach((p) => p.draw());
+  g.restore();
 }
 
 export function drawBall(g: CanvasRenderingContext2D, c: P2, r: number) {

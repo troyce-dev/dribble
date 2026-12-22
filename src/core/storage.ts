@@ -122,6 +122,7 @@ export const BADGES: Badge[] = [
   { id: 'racer', name: 'Spot Racer', desc: 'Score 300+ in the Floor Spot Race', icon: '🏁', test: (s) => (s.metrics.racePoints ?? 0) >= 300 },
   { id: 'switch', name: 'Two-Way Handle', desc: '8+ hand switches in one race', icon: '🔄', test: (s) => (s.metrics.switches ?? 0) >= 8 },
   { id: 'rush10', name: 'Arcade Legend', desc: 'Reach level 10 in Dribble Rush', icon: '🎮', test: (s) => (s.metrics.rushLevel ?? 0) >= 10 },
+  { id: 'bag', name: 'Deep Bag', desc: '3+ clean reps of all five moves in a Skill Challenge', icon: '🎒', test: (s) => s.drill.endsWith('skill-challenge') && (s.metrics.movesScored ?? 0) >= 5 },
   { id: 'champ', name: 'Champion', desc: 'Win a head-to-head game', icon: '🏆', test: (s) => !!s.versus?.won },
   { id: 'streak3', name: 'Grinder', desc: 'Train 3 days in a row', icon: '📅', test: (_s, d) => streak(d.days) >= 3 },
   { id: 'streak7', name: 'Gym Rat', desc: 'Train 7 days in a row', icon: '🐀', test: (_s, d) => streak(d.days) >= 7 },
@@ -147,6 +148,12 @@ export const BEST_KEYS: Record<string, { label: string; unit: string; higher: bo
   bestStreak: { label: 'Longest make streak', unit: '', higher: true },
   bestJump: { label: 'Highest vertical', unit: 'in', higher: true },
   gradeScore: { label: 'Best workout grade', unit: '', higher: true },
+  skillPoints: { label: 'Best Skill Challenge', unit: 'pts', higher: true },
+  skill_insideout: { label: 'Best inside-out', unit: 'pts', higher: true },
+  skill_crossover: { label: 'Best crossover', unit: 'pts', higher: true },
+  skill_legs: { label: 'Best between the legs', unit: 'pts', higher: true },
+  skill_behind: { label: 'Best behind the back', unit: 'pts', higher: true },
+  skill_figure8: { label: 'Best figure eights', unit: 'pts', higher: true },
   rushLevel: { label: 'Dribble Rush best level', unit: '', higher: true },
   racePoints: { label: 'Best spot-race score', unit: 'pts', higher: true },
   raceTime: { label: 'Fastest spot race', unit: 's', higher: false },
@@ -197,6 +204,7 @@ export const CHALLENGES: Challenge[] = [
   { id: 'race300', text: 'Score 300 points in the Floor Spot Race', launch: { mode: 'handling', drill: 'race' }, test: (s) => (s.metrics.racePoints ?? 0) >= 300 },
   { id: 'legs25', text: '25 between-the-legs dribbles in one session', launch: { mode: 'handling', drill: 'legs' }, test: (s) => (s.metrics.legs ?? 0) >= 25 },
   { id: 'rush6', text: 'Reach level 6 in Dribble Rush', launch: { mode: 'handling', drill: 'rush' }, test: (s) => (s.metrics.rushLevel ?? 0) >= 6 },
+  { id: 'skill1500', text: 'Score 1,500 in the Skill Challenge', launch: { mode: 'handling', drill: 'skill' }, test: (s) => (s.metrics.skillPoints ?? 0) >= 1500 },
   { id: 'formA', text: 'Get an A in Form Shooting', launch: { mode: 'pro', drill: 'form' }, test: (s) => s.drill === 'pro-form' && (s.grade?.score ?? 0) >= 87 },
 ];
 export function todaysChallenge(d = new Date()) {
