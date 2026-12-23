@@ -1,8 +1,9 @@
 /** Kid Mode: everything that changes with a player's age group lives here. */
 import type { Settings } from './storage';
 
-export type AgeGroup = 'mini' | 'kid' | 'adult';
-export const AGE_LABELS: [AgeGroup, string][] = [['mini', 'Ages 5–8'], ['kid', 'Ages 9–12'], ['adult', '13 and up']];
+/** `mini` 5–7, `eight` 8 (every skill, gentle timing), `kid` 9–12, `adult` 13+. */
+export type AgeGroup = 'mini' | 'eight' | 'kid' | 'adult';
+export const AGE_LABELS: [AgeGroup, string][] = [['mini', 'Ages 5–7'], ['eight', 'Age 8'], ['kid', 'Ages 9–12'], ['adult', '13 and up']];
 
 export interface Ease {
   /** Multiplies how long targets stay up. */
@@ -20,6 +21,7 @@ export interface Ease {
 }
 const EASE: Record<AgeGroup, Ease> = {
   mini: { life: 1.5, size: 1.2, stepMs: 4500, gap: 1.7, lives: 3, intro: 9 },
+  eight: { life: 1.3, size: 1.12, stepMs: 3800, gap: 1.5, lives: 3, intro: 8 },
   kid: { life: 1.15, size: 1.05, stepMs: 3000, gap: 1.25, lives: 3, intro: 7 },
   adult: { life: 1, size: 1, stepMs: 1800, gap: 1, lives: 1, intro: 6 },
 };
@@ -29,11 +31,12 @@ export const isMini = (s: Pick<Settings, 'ageGroup'>) => s.ageGroup === 'mini';
 
 /** The youngest group in a game decides its format, so everyone plays the same thing. */
 export function youngest(all: Pick<Settings, 'ageGroup'>[]): AgeGroup {
-  return (['mini', 'kid', 'adult'] as const).find((g) => all.some((s) => s.ageGroup === g)) ?? 'adult';
+  return (['mini', 'eight', 'kid', 'adult'] as const).find((g) => all.some((s) => s.ageGroup === g)) ?? 'adult';
 }
 
 export const PRESETS: Record<AgeGroup, Pick<Settings, 'heightIn' | 'hoopFt' | 'difficulty'>> = {
   mini: { heightIn: 48, hoopFt: 8, difficulty: 'rookie' },
+  eight: { heightIn: 51, hoopFt: 8, difficulty: 'rookie' },
   kid: { heightIn: 55, hoopFt: 10, difficulty: 'rookie' },
   adult: { heightIn: 70, hoopFt: 10, difficulty: 'pro' },
 };

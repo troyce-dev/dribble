@@ -50,11 +50,12 @@ export function say(text: string, priority = false) {
 }
 
 /** Reads instructions out loud because someone asked for it (ignores the voice setting). */
-export function readAloud(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export function readAloud(text: string, onEnd?: () => void) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return onEnd?.();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.rate = 0.9;
+  if (onEnd) u.onend = u.onerror = onEnd;
   speechSynthesis.speak(u);
 }
 export const stopReading = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };

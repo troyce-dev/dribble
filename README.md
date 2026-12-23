@@ -28,8 +28,11 @@ No video leaves the phone, and stats are stored only in the browser.
   - If the ball blurs out or goes behind you, ring 2 is credited when it reappears in ring 3 within 0.7 s. Between the legs also needs split feet.
 - **🎮 Dribble Rush (endless arcade)** — keep dribbling and smash the buttons that pop up around you. Every 5 hits you level up and buttons appear faster and smaller (3.0 s → 0.65 s). No clock: miss one button and it's game over. The game tells you the level you reached and your record to beat.
 - **🧒 Kid Mode** — pick an age when you add a player. All the age settings are in `src/core/kids.ts`.
-  - *Ages 5–8*: Rookie, bigger rings, more time between them, 3 lives in Dribble Rush, a three-move Skill Challenge (simple dribble, crossover, inside-out), either hand in the race, no "eyes up" penalty, 8 ft hoop, instructions read aloud.
+  - *Ages 5–7*: Rookie, bigger rings, more time between them, 3 lives in Dribble Rush, a three-move Skill Challenge (simple dribble, crossover, inside-out), either hand in the race, no "eyes up" penalty, 8 ft hoop, instructions read aloud.
+  - *Age 8*: every skill and game the 9–12 group gets, with gentler timing, bigger rings and an 8 ft hoop.
   - *Ages 9–12*: Rookie, some extra time, 3 lives, all five moves.
+- **Your times:** pick a length for every skill, including each move of the Skill Challenge. Choices are remembered per player. *Skip intro* jumps past a demo; *Skip intros* in Settings turns them off.
+- **Ball tracking:** `src/core/ball.ts` zooms in on the player, learns the ball's colour and follows it through motion blur.
   - Both get simpler screens, bigger buttons and daily goals sized for their age. When ages are mixed, the youngest player sets the format; each player keeps their own ring size and timing.
 - **Hoop height** — 6 to 10 ft, in Settings. Shot angles and floor spots use it.
 - **Floor Spot Race** — dribble side to side across the floor, stepping on point spots (10–50, gold 100). Each spot shows the hand you must be dribbling with (L/R), so you switch hands on the move. Finish fast for a time bonus.

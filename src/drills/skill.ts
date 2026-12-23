@@ -1,4 +1,4 @@
-import { Drill, Popups, RING_GREEN, fmtTime, label, openRing, type Hud, type SimHint } from './base';
+import { Drill, Popups, RING_GREEN, fmtTime, label, openRing, type ActionButton, type Hud, type SimHint } from './base';
 import type { Frame, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
 import { ease, isKid, isMini } from '../core/kids';
@@ -8,6 +8,8 @@ import { movesFor, type Move } from '../pro/moves';
 import { drawMove } from '../pro/demo';
 import { sfx } from '../core/audio';
 
+/** Demo length before each move; with intros off there is just time to get set. */
+export const introFor = (s: Settings) => (s.skipIntros ? 3 : ease(s).intro);
 const SIZE = { rookie: 1.25, pro: 1, elite: 0.85 };
 
 /**
@@ -28,26 +30,40 @@ export class SkillDrill extends Drill {
   private started = -1;
   private flash = [0, 0, 0];
 
-  /** Pass `intro` when several players must stay in step (head-to-head). */
-  constructor(public work = 20, cfg?: Settings, moves?: Move[], intro?: number) {
+  /** Seconds of work: one number for all moves, or one per move. Pass `intro` when several players must stay in step (head-to-head). */
+  constructor(work: number | number[] = 20, cfg?: Settings, moves?: Move[], intro?: number) {
     super(cfg);
     moves ??= movesFor(this.cfg.ageGroup);
     const e = ease(this.cfg);
-    this.intro = intro ?? e.intro;
+    this.intros = moves.map(() => intro ?? introFor(this.cfg));
+    this.works = moves.map((_, i) => (typeof work === 'number' ? work : work[i] ?? 20));
     this.full = moves.length > 1;
     this.id = this.full ? 'skill-challenge' : `skill-${moves[0].id}`;
     this.title = this.full ? 'Skill Challenge' : `${moves[0].name} Spots`;
     this.stages = moves.map((move) => ({ move, tr: new SpotTracker(move, SIZE[this.cfg.difficulty] * e.size, e.stepMs) }));
-    this.duration = moves.length * (this.intro + work);
+    this.duration = this.total();
   }
   full: boolean;
-  /** Seconds of demonstration before each move. */
-  intro: number;
+  /** Seconds of demonstration, then of work, for each move. */
+  intros: number[];
+  works: number[];
+  private total(n = this.works.length) { let s = 0; for (let i = 0; i < n; i++) s += this.intros[i] + this.works[i]; return s; }
 
-  get index() { return Math.min(this.stages.length - 1, Math.floor(this.elapsed / (this.intro + this.work))); }
+  get index() { let i = 0; while (i < this.works.length - 1 && this.elapsed >= this.total(i + 1)) i++; return i; }
   get stage() { return this.stages[this.index]; }
   /** Seconds into the current stage; negative while the demo is showing. */
-  get stageT() { return this.elapsed - this.index * (this.intro + this.work) - this.intro; }
+  get stageT() { const i = this.index; return this.elapsed - this.total(i) - this.intros[i]; }
+
+  get canSkip() { return this.elapsed > 0 && this.stageT < 0 && !this.done; }
+  /** Cuts the demo short: the move starts now. */
+  skipIntro() {
+    if (!this.canSkip) return;
+    const i = this.index;
+    this.announced = i;
+    this.intros[i] = this.elapsed - this.total(i);
+    this.duration = this.total();
+  }
+  buttons(): ActionButton[] { return this.canSkip ? [{ id: 'skip', label: 'Skip intro ⏭', tone: 'good', onClick: () => this.skipIntro() }] : []; }
 
   setupMessage(f: Frame) {
     if (!f.pose) return 'Step into view — whole body, ball in hand';
@@ -61,7 +77,7 @@ export class SkillDrill extends Drill {
     const { move, tr } = this.stage;
     if (this.announced !== this.index) {
       this.announced = this.index;
-      this.say(`${this.index ? 'Next up: ' : ''}${move.name}. ${isKid(this.cfg) ? move.easy : move.stand}`, true);
+      this.say(`${this.index ? 'Next up: ' : ''}${move.name}. ${this.cfg.skipIntros ? '' : isKid(this.cfg) ? move.easy : move.stand}`, true);
     }
     if (this.stageT < 0) {
       // Keep following the athlete during the demo so the rings start in the right place.
@@ -83,7 +99,7 @@ export class SkillDrill extends Drill {
       const w = Math.min(f.w - 32, 340), h = Math.min(f.h * 0.5, w * 0.95), x = (f.w - w) / 2, y = Math.max(150, (f.h - h) / 2);
       const bh = Math.min(h, f.h - y - 12);
       if (this.elapsed > 0) {
-        drawMove(g, move, this.intro + this.stageT, this.cfg.hand, { x, y, w, h: bh });
+        drawMove(g, move, this.intros[this.index] + this.stageT, this.cfg.hand, { x, y, w, h: bh });
         label(g, `${this.full ? `${this.index + 1}/${this.stages.length} · ` : ''}${move.name}`, { x: f.w / 2, y: y + 22 }, 22);
         label(g, `GO IN ${Math.ceil(-this.stageT)}`, { x: f.w / 2, y: y + bh - 20 }, 20, RING_GREEN);
       }
@@ -100,7 +116,7 @@ export class SkillDrill extends Drill {
         g.restore();
         this.flash[i] = Math.max(0, fl - f.dt * 4);
       });
-      const tip = f.t - tr.lastBallT > 2000 ? "CAN'T SEE THE BALL"
+      const tip = f.t - tr.lastBallT > 2500 ? 'SHOW ME THE BALL'
         : move.split && !tr.splitOk ? 'SPLIT YOUR FEET'
         : move.yaw && Math.abs(tr.body.yaw) < 0.25 ? 'TURN SIDEWAYS' : null;
       if (tip && this.stageT > 1.5) label(g, tip, { x: f.w / 2, y: f.h * 0.27 }, 26, '#FFD84D');
@@ -112,7 +128,7 @@ export class SkillDrill extends Drill {
     const { move, tr } = this.stage;
     return {
       big: String(this.score), bigLabel: 'POINTS',
-      timer: fmtTime(this.stageT < 0 ? this.work : this.work - this.stageT),
+      timer: fmtTime(this.works[this.index] - Math.max(0, this.stageT)),
       chips: [
         ...(this.full ? [{ label: 'Move', value: `${this.index + 1}/${this.stages.length}` }] : []),
         { label: move.name, value: `${tr.points}`, tone: 'good' as const },
@@ -131,8 +147,9 @@ export class SkillDrill extends Drill {
       movesScored: this.stages.filter((s) => s.tr.reps >= 3).length,
     };
     // Points per 20 s, so records are comparable whichever stage length was picked.
-    for (const s of this.stages) m[`skill_${s.move.id}`] = Math.round((s.tr.points * 20) / this.work);
-    if (this.full) m.skillPoints = Math.round((this.score * 20) / this.work);
+    const per20 = this.stages.map((s, i) => (s.tr.points * 20) / this.works[i]);
+    this.stages.forEach((s, i) => { m[`skill_${s.move.id}`] = Math.round(per20[i]); });
+    if (this.full) m.skillPoints = Math.round(per20.reduce((a, b) => a + b, 0));
     return m;
   }
 

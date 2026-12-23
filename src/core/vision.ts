@@ -33,7 +33,7 @@ export class Vision {
         v.detector = await ObjectDetector.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: `${base}models/efficientdet_lite0.tflite`, delegate },
           runningMode: 'VIDEO',
-          scoreThreshold: 0.2,
+          scoreThreshold: 0.1, // detectBalls() filters further
           maxResults: 4,
           categoryAllowlist: ['sports ball'],
         });
@@ -58,10 +58,10 @@ export class Vision {
   }
 
   /** Ball detection on any image; returns normalized coordinates relative to that image. */
-  detectBalls(src: HTMLVideoElement | HTMLCanvasElement, t: number, w: number, h: number): Ball[] {
+  detectBalls(src: HTMLVideoElement | HTMLCanvasElement, t: number, w: number, h: number, min = 0.2): Ball[] {
     if (!this.detector) return [];
     const r = this.detector.detectForVideo(src, this.ts(t));
-    return r.detections.filter((d) => d.boundingBox).map((d) => {
+    return r.detections.filter((d) => d.boundingBox && (d.categories[0]?.score ?? 0) >= min).map((d) => {
       const b = d.boundingBox!;
       return {
         x: (b.originX + b.width / 2) / w,

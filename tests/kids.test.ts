@@ -40,6 +40,13 @@ describe('Kid Mode', () => {
   });
   it('counts most of a 10-year-old’s reps', () => { expect(wobbly('kid', 1.5, 0.07, 0.25)).toBeGreaterThan(0.9); });
 
+  it('gives age 8 every skill with gentler timing', () => {
+    expect(movesFor('eight')).toEqual(movesFor('kid'));
+    expect(ease({ ageGroup: 'eight' }).stepMs).toBeGreaterThan(ease({ ageGroup: 'kid' }).stepMs);
+    expect(youngest([cfg('kid'), cfg('eight')])).toBe('eight');
+    expect(todaysChallenge(new Date(2026, 0, 5), 'eight').id).toBe(todaysChallenge(new Date(2026, 0, 5), 'kid').id);
+  });
+
   it('picks moves and presets by age', () => {
     expect(movesFor('mini').map((m) => m.id)).toEqual(['pound', 'crossover', 'insideout']);
     expect(movesFor('kid')).toHaveLength(5);

@@ -2,6 +2,7 @@ import { h, mount } from './dom';
 import type { Drill } from '../drills/base';
 import { ShootingDrill } from '../drills/shooting';
 import { Viewport } from '../core/viewport';
+import { BallFinder } from '../core/ball';
 import { Vision, type Detections } from '../core/vision';
 import { openCamera, closeCamera, keepAwake } from '../core/camera';
 import { SimSource } from '../core/sim';
@@ -103,6 +104,10 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     if (drill.onTap({ x: e.clientX - r.left, y: e.clientY - r.top }, last)) renderButtons(true);
   });
 
+  const finder = new BallFinder(drill.players);
+  // Seeing the ball held still first teaches the tracker its colour.
+  const showBall = drill.needsBall && !sim && !(drill instanceof ShootingDrill);
+  let ballSeen = 0, askedT = 0;
   let phase: 'setup' | 'countdown' | 'run' | 'done' = 'setup';
   let readySince = 0, cdStart = 0, lastT = performance.now(), lastVideoTime = -1;
   let det: Detections = { pose: null, balls: [] };
@@ -127,6 +132,8 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     return { pose: poses[0] ?? null, poses, balls };
   }
 
+  const srcW0 = () => video!.videoWidth, srcH0 = () => video!.videoHeight;
+
   function loop() {
     if (!running) return;
     raf = requestAnimationFrame(loop);
@@ -146,7 +153,11 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
       const shoot = drill instanceof ShootingDrill && drill.calibrated;
       const wantBall = drill.needsBall && (drill.trackBallClosely || frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
       try {
-        det = vision.detect(video, t, wantBall);
+        det = vision.detect(video, t, wantBall && drill instanceof ShootingDrill);
+        if (showBall) {
+          const v = vision;
+          det.balls = finder.find(video, srcW0(), srcH0(), det.poses ?? [], t, wantBall ? (img) => v.detectBalls(img, t, img.width, img.height, 0.1) : null);
+        }
         if (shoot) {
           const pre = (drill as ShootingDrill).preprocess(video, frameNo % 2 === 1 ? vision : null, t);
           extraBalls = pre.balls; netMotion = pre.netMotion;
@@ -164,6 +175,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
     vp.draw(g, sim ? sim.canvas : video!);
     if (store.settings.skeleton && drill.mode !== 'shooting') for (const p of s.poses) drawSkeleton(g, p);
+    if (store.settings.skeleton && showBall) for (const b of s.balls) { g.strokeStyle = '#FF7A1A'; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, b.r + 4, 0, Math.PI * 2); g.stroke(); }
 
     // ---- phases
     if (phase === 'setup') {
@@ -172,6 +184,10 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
         readySince = 0;
         msgEl.style.display = '';
         msgEl.replaceChildren(h('div', {}, m), h('div.sub', {}, drill.mode === 'shooting' ? 'Rear camera ~5 ft high, hoop and shooter in frame' : 'Device propped up, front camera facing you'));
+      } else if (showBall && ballSeen < 4 && t - (askedT ||= t) < 6000) {
+        if (s.balls.length && s.balls.length >= drill.players && s.balls.every((b) => b.score > 0.3)) ballSeen++;
+        msgEl.style.display = '';
+        msgEl.replaceChildren(h('div', {}, '🏀 Hold the ball out to the side'), h('div.sub', {}, 'So I can learn what it looks like'));
       } else {
         readySince ||= t;
         msgEl.style.display = '';

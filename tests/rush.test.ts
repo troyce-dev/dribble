@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RushDrill, lifeForLevel } from '../src/drills/rush';
 import { WORKOUTS } from '../src/pro/workouts';
 import { toLandmarks } from '../src/pro/figure';
@@ -16,6 +16,10 @@ function run(d: RushDrill, seconds: number, reach: (t: number) => boolean) {
     d.update({ t: 1000 + t * 1000, dt: 1 / 30, pose, ball, w: 400, h: 800 });
   }
 }
+
+// Buttons appear at random; use the same sequence every run so results repeat.
+beforeEach(() => { let n = 7; vi.spyOn(Math, 'random').mockImplementation(() => (n = (n * 16807) % 2147483647) / 2147483647); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('Dribble Rush', () => {
   it('speeds up every level', () => {

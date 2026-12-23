@@ -1,6 +1,7 @@
-import { Drill, label, type Hud } from './base';
+import { Drill, label, type ActionButton, type Hud } from './base';
 import type { Ball, Frame, Pt, SessionSummary, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
+import { SkillDrill } from './skill';
 import { hipMid, torsoVisible } from '../core/pose';
 
 const COLORS = ['#FF7A1A', '#4DD2FF'];
@@ -95,6 +96,13 @@ export class HeadToHeadDrill extends Drill {
     g.restore();
     const lead = this.leader();
     this.names.forEach((n, i) => label(g, `${lead === i ? '👑 ' : ''}${n}`, { x: i * half + half / 2, y: 150 }, 20, COLORS[i]));
+  }
+
+  /** Skipping the demo skips it for both players, so they stay in step. */
+  buttons(): ActionButton[] {
+    const skill = this.subs.filter((s): s is SkillDrill => s instanceof SkillDrill);
+    if (!skill.length || !skill[0].canSkip) return [];
+    return [{ id: 'skip', label: 'Skip intro ⏭', tone: 'good', onClick: () => { skill.forEach((s) => s.skipIntro()); this.duration = skill[0].duration; } }];
   }
 
   leader(): number | null {
