@@ -135,3 +135,4 @@ table.vs th { font-weight: 900; }
 .kid .hud-chip { font-size: 15px; }
 .kid .player { flex-wrap: wrap; }
 .kid .player .grow { flex: 1 0 70%; }
+.hud-timer.hurry { color: #FF4D6D; }

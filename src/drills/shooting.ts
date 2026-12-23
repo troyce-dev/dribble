@@ -105,11 +105,12 @@ export class ShootingDrill extends Drill {
   maxShots: number | null = null;
   presetCalib: Calib | null = null;
 
-  constructor(public kind: ShootingKind = 'free', cfg?: Settings) {
+  /** `secs` puts a clock on a free shooting session. */
+  constructor(public kind: ShootingKind = 'free', cfg?: Settings, secs = 0) {
     super(cfg);
     this.id = `shooting-${kind}`;
     this.title = SHOOTING_INFO[kind].title;
-    this.duration = kind === 'timed5' ? 300 : kind === 'timed2' ? 120 : null;
+    this.duration = kind === 'timed5' ? 300 : kind === 'timed2' ? 120 : kind === 'free' && secs ? secs : null;
     this.maxShots = kind === 'spot25' ? 25 : null;
     this.tracker = new ShotTracker(() => this.court());
     try { const c = localStorage.getItem(CALIB_KEY); if (c) this.savedCalib = JSON.parse(c); } catch { /* none */ }

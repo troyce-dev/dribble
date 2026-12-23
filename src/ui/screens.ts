@@ -1,5 +1,5 @@
 import { h, mount, toast } from './dom';
-import { store, levelFor, levelTitle, streak, BADGES, BEST_KEYS, todaysChallenge, todayIso } from '../core/storage';
+import { store, displayName, levelFor, levelTitle, streak, BADGES, BEST_KEYS, todaysChallenge, todayIso } from '../core/storage';
 import { unlockAudio } from '../core/audio';
 import { runSession } from './session';
 import { HandlingDrill } from '../drills/handling';
@@ -13,6 +13,7 @@ import { WORKOUTS, workoutById } from '../pro/workouts';
 import { drawDemo, drawMove } from '../pro/demo';
 import { floorSetupSvg, tripodSetupSvg } from './illus';
 import { readAloud, say, stopReading } from '../core/audio';
+import { SHOOT_TIMES, TIMES, saveTime, savedTime, timeCard, timeLabel, timePicker } from './time';
 import { AGE_LABELS, isKid, isMini, settingsForAge, type AgeGroup } from '../core/kids';
 import type { Drill } from '../drills/base';
 import { compete } from './compete';
@@ -70,7 +71,7 @@ export function home() {
       h('span.mute', {}, '›')),
     h('button.item.skill', { style: { marginTop: '12px' }, onClick: skillChallenge },
       h('div.ic', {}, '⭐'),
-      h('div.grow', {}, h('b', {}, 'Skill Challenge'), h('div.small', {}, store.data.bests.skillPoints ? `5 moves · Your best: ${store.data.bests.skillPoints} pts` : '5 moves · hit rings 1, 2, 3 for points')),
+      h('div.grow', {}, h('b', {}, 'Skill Challenge'), h('div.small', {}, store.data.bests.skillPoints ? `5 moves · Your best: ${store.data.bests.skillPoints} pts` : '5 moves · hit squares 1, 2, 3 for points')),
       h('span', {}, 'PLAY ›')),
     h('button.item.arcade', { style: { marginTop: '12px' }, onClick: () => setup('handling', 'rush') },
       h('div.ic', {}, '🎮'),
@@ -98,16 +99,33 @@ function historyItem(s: (typeof store.data.history)[0]) {
 }
 
 // ------------------------------------------------------------------ Kid Mode
-interface Play { icon: string; title: string; line: string; cls: string; tripod?: boolean; steps: [string, string, string]; make: () => Drill }
+interface Play { icon: string; title: string; line: string; cls: string; tripod?: boolean; steps: [string, string, string]; make: () => Drill; /** Saved-time key and default (s). */ time?: [string, number] }
 type PlayId = 'skill' | 'rush' | 'targets' | 'race' | 'shuffle' | 'shoot';
+/** The full challenge with the length picked for each move. */
+const challenge = () => new SkillDrill(movesFor(store.settings.ageGroup).map((m) => savedTime(`ch_${m.id}`, 20)));
+/** One length per move, with a shortcut to set them all. */
+function challengeTimes() {
+  const moves = movesFor(store.settings.ageGroup), box = h('div.card', { style: { marginTop: '12px' } });
+  const render = () => {
+    const cur = moves.map((m) => savedTime(`ch_${m.id}`, 20)), all = cur.every((v) => v === cur[0]) ? cur[0] : -1;
+    box.replaceChildren(h('h3', {}, 'How long for each move?'),
+      h('div.chips', {}, ...TIMES.map((v) => h(`button.chip${v === all ? '.on' : ''}`, { onClick: () => { moves.forEach((m) => saveTime(`ch_${m.id}`, v)); render(); } }, timeLabel(v)))),
+      ...moves.map((m, i) => h('div.row.spread', { style: { marginTop: '10px' } }, h('b', {}, `${m.icon} ${m.name}`),
+        h('select', { 'aria-label': `Time for ${m.name}`, onChange: (e: Event) => { saveTime(`ch_${m.id}`, +(e.target as HTMLSelectElement).value); render(); } },
+          ...TIMES.map((v) => h('option', { value: v, selected: v === cur[i] || undefined }, timeLabel(v)))))));
+  };
+  render();
+  return box;
+}
+const introToggle = () => h('div.card', { style: { marginTop: '12px' } }, toggleRow('Skip intros', 'skipIntros', 'Go straight into each move, without the demo'));
 const FEET = 'Back up until you see your feet.';
 const PLAYS: Record<PlayId, Play> = {
-  skill: { icon: '⭐', title: 'Skill Challenge', line: 'Hit 1, 2, 3', cls: 'm-shooting', steps: [FEET, 'Watch the player.', 'Move the ball to 1, 2, 3!'], make: () => new SkillDrill(20) },
+  skill: { icon: '⭐', title: 'Skill Challenge', line: 'Hit 1, 2, 3', cls: 'm-shooting', steps: [FEET, 'Watch the player.', 'Move the ball to 1, 2, 3!'], make: challenge },
   rush: { icon: '🎮', title: 'Dribble Rush', line: 'You get 3 lives', cls: 'm-pro', steps: ['Keep dribbling.', 'Hit the green ring.', 'You have 3 lives!'], make: () => new RushDrill(undefined, store.data.bests.rushLevel ?? 0) },
-  targets: { icon: '🟢', title: 'Tag the Rings', line: 'Dribble and tag', cls: 'm-handling', steps: ['Dribble with one hand.', 'Tag rings with the other hand.', 'Go fast!'], make: () => new HandlingDrill(45, false) },
-  race: { icon: '🏁', title: 'Spot Race', line: 'Step on the spots', cls: 'm-agility', steps: [FEET, 'Start on the left.', 'Dribble and step on the spots!'], make: () => new FloorRaceDrill(isMini(store.settings) ? 2 : 4) },
-  shuffle: { icon: '⚡', title: 'Side to Side', line: 'Slide to the cones', cls: 'm-agility', steps: [FEET, 'Slide to the orange cone.', 'Then slide back!'], make: () => new AgilityDrill('shuffle', 30) },
-  shoot: { icon: '🏀', title: 'Shoot', line: 'Make some baskets', cls: 'm-shooting', tripod: true, steps: ['Get a grown-up to set up the camera.', 'They tap the hoop and the floor.', 'Shoot!'], make: () => new ShootingDrill('free') },
+  targets: { icon: '🟢', title: 'Tag the Rings', line: 'Dribble and tag', cls: 'm-handling', steps: ['Dribble with one hand.', 'Tag rings with the other hand.', 'Go fast!'], time: ['targets', 45], make: () => new HandlingDrill(savedTime('targets', 45), false) },
+  race: { icon: '🏁', title: 'Spot Race', line: 'Step on the spots', cls: 'm-agility', steps: [FEET, 'Start on the left.', 'Dribble and step on the spots!'], make: () => new FloorRaceDrill(savedTime('raceLengths', isMini(store.settings) ? 2 : 4)) },
+  shuffle: { icon: '⚡', title: 'Side to Side', line: 'Slide to the cones', cls: 'm-agility', steps: [FEET, 'Slide to the orange cone.', 'Then slide back!'], time: ['shuffle', 30], make: () => new AgilityDrill('shuffle', savedTime('shuffle', 30)) },
+  shoot: { icon: '🏀', title: 'Shoot', line: 'Make some baskets', cls: 'm-shooting', tripod: true, steps: ['Get a grown-up to set up the camera.', 'They tap the hoop and the floor.', 'Shoot!'], time: ['shoot', 0], make: () => new ShootingDrill('free', undefined, savedTime('shoot', 0)) },
 };
 
 function kidHome() {
@@ -127,22 +145,40 @@ function kidHome() {
   ));
 }
 
+function lengthPicker(def: number) {
+  const row = h('div.chips');
+  const render = () => row.replaceChildren(...[2, 4, 6, 8, 10].map((v) => h(`button.chip${savedTime('raceLengths', def) === v ? '.on' : ''}`, { onClick: () => { saveTime('raceLengths', v); render(); } }, `${v} lengths`)));
+  render();
+  return row;
+}
+
 function kidPlay(id: PlayId) {
   const p = PLAYS[id];
   const speech = `${p.title}. ${p.steps.join(' ')}`;
   const best = id === 'rush' && store.data.bests.rushLevel ? `Your best: Level ${store.data.bests.rushLevel}` : id === 'skill' && store.data.bests.skillPoints ? `Your best: ${store.data.bests.skillPoints}` : '';
+  const readBtn = h('button.btn.ghost', { style: { marginTop: '10px' } });
+  let reading = false;
+  const read = (on: boolean) => {
+    reading = on;
+    readBtn.textContent = on ? '⏹ Stop reading' : '🔊 Read it to me';
+    if (on) readAloud(speech, () => { if (reading) read(false); }); else stopReading();
+  };
+  readBtn.onclick = () => read(!reading);
+  read(false);
   mount(h('div.screen.nonav', {},
     h('button.back', { onClick: home }, '‹ Back'),
     h('h1', {}, `${p.icon} ${p.title}`),
     best ? h('p', { style: { margin: '4px 0', fontWeight: 800, color: 'var(--accent2)' } }, best) : null,
     h('div', { html: p.tripod ? tripodSetupSvg : floorSetupSvg, style: { margin: '12px 0' } }),
     h('div.card', {}, h('ol.steps', {}, ...p.steps.map((t) => h('li', {}, t)))),
+    p.time ? timeCard(...p.time, id === 'shoot' ? SHOOT_TIMES : TIMES) : id === 'race' ? h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'How far?'), lengthPicker(isMini(store.settings) ? 2 : 4)) : null,
+    ...(id === 'skill' ? [challengeTimes(), introToggle()] : []),
     h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(p.make, false, () => kidPlay(id)) }, '▶ Start'),
-    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => readAloud(speech) }, '🔊 Read it to me'),
+    readBtn,
     h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(p.make, true, () => kidPlay(id)) }, '👀 Watch how it works'),
-    id === 'skill' ? h('div', {}, h('h2', {}, 'Practice one move'), moveList(() => kidPlay('skill'))) : null,
+    id === 'skill' ? h('div', {}, h('h2', {}, 'Practice one move'), moveList(() => kidPlay('skill')), leaderboard('skillPoints')) : null,
   ), stopReading);
-  if (isMini(store.settings) && store.settings.voice) readAloud(speech);
+  if (isMini(store.settings) && store.settings.voice && !store.settings.skipIntros) read(true);
 }
 
 // ------------------------------------------------------------------ Mode setup
@@ -155,9 +191,7 @@ export const HANDLING_INFO: Record<HandlingKind, { title: string; desc: string }
 };
 
 export function setup(mode: 'handling' | 'agility' | 'shooting', preset?: string) {
-  let duration = 60;
   let handling: HandlingKind = (mode === 'handling' && (preset as HandlingKind)) || 'targets';
-  let lengths = 4;
   let agility: AgilityKind = (preset as AgilityKind) || 'shuffle';
   let shooting: ShootingKind = 'free';
   let switchHands = true;
@@ -175,26 +209,24 @@ export function setup(mode: 'handling' | 'agility' | 'shooting', preset?: string
   };
   const extra = h('div');
   const renderExtra = () => {
-    if (mode !== 'handling') return;
-    if (handling === 'targets') extra.replaceChildren(
-      h('h3', { style: { marginTop: '14px' } }, 'Duration'), chipRow<number>([[30, '30 s'], [60, '1 min'], [90, '90 s'], [120, '2 min']], () => duration, (v) => (duration = v)),
+    if (mode === 'agility') extra.replaceChildren(h('h3', { style: { marginTop: '14px' } }, 'Duration'), timePicker(agility, 30));
+    else if (mode === 'shooting') extra.replaceChildren(...(shooting === 'free' ? [h('h3', { style: { marginTop: '14px' } }, 'Duration'), timePicker('shoot', 0, SHOOT_TIMES)] : []));
+    else if (handling === 'targets') extra.replaceChildren(
+      h('h3', { style: { marginTop: '14px' } }, 'Duration'), timePicker('targets', 60),
       h('h3', { style: { marginTop: '14px' } }, 'Hands'), chipRow<string>([['both', 'Both (switch)'], ['one', 'Strong hand only']], () => (switchHands ? 'both' : 'one'), (v) => (switchHands = v === 'both')));
     else if (handling === 'race') extra.replaceChildren(
-      h('h3', { style: { marginTop: '14px' } }, 'Race length'), chipRow<number>([[2, '2 lengths'], [4, '4 lengths'], [6, '6 lengths']], () => lengths, (v) => (lengths = v)));
+      h('h3', { style: { marginTop: '14px' } }, 'Race length'), lengthPicker(4));
     else if (handling === 'rush') extra.replaceChildren(
       h('p', { style: { fontWeight: 800 } }, store.data.bests.rushLevel ? `Your best: Level ${store.data.bests.rushLevel} — can you beat it?` : 'No record yet — set the bar!'));
     else extra.replaceChildren(
-      h('h3', { style: { marginTop: '14px' } }, 'Duration'), chipRow<number>([[20, '20 s'], [30, '30 s'], [45, '45 s'], [60, '1 min']], () => duration, (v) => (duration = v)));
+      h('h3', { style: { marginTop: '14px' } }, 'Duration'), timePicker('legs', 30));
   };
   if (mode === 'handling') {
-    if (handling !== 'targets') duration = 30;
-    opts.append(h('h3', {}, 'Drill'), chipRow<HandlingKind>(Object.entries(HANDLING_INFO).map(([k, v]) => [k as HandlingKind, v.title]), () => handling, (v) => { handling = v; if (v === 'legs') duration = 30; if (v === 'targets') duration = 60; }), extra);
+    opts.append(h('h3', {}, 'Drill'), chipRow<HandlingKind>(Object.entries(HANDLING_INFO).map(([k, v]) => [k as HandlingKind, v.title]), () => handling, (v) => (handling = v)), extra);
   } else if (mode === 'agility') {
-    duration = 30;
-    opts.append(h('h3', {}, 'Drill'), chipRow<AgilityKind>(Object.entries(AGILITY_INFO).map(([k, v]) => [k as AgilityKind, v.title]), () => agility, (v) => (agility = v)),
-      h('h3', { style: { marginTop: '14px' } }, 'Duration'), chipRow<number>([[30, '30 s'], [45, '45 s'], [60, '1 min']], () => duration, (v) => (duration = v)));
+    opts.append(h('h3', {}, 'Drill'), chipRow<AgilityKind>(Object.entries(AGILITY_INFO).map(([k, v]) => [k as AgilityKind, v.title]), () => agility, (v) => (agility = v)), extra);
   } else {
-    opts.append(h('h3', {}, 'Workout'), chipRow<ShootingKind>(Object.entries(SHOOTING_INFO).map(([k, v]) => [k as ShootingKind, v.title]), () => shooting, (v) => (shooting = v)));
+    opts.append(h('h3', {}, 'Workout'), chipRow<ShootingKind>(Object.entries(SHOOTING_INFO).map(([k, v]) => [k as ShootingKind, v.title]), () => shooting, (v) => (shooting = v)), extra);
   }
   renderDesc();
   opts.append(desc);
@@ -221,8 +253,8 @@ export function setup(mode: 'handling' | 'agility' | 'shooting', preset?: string
   }[mode];
 
   const make = (): Drill => mode === 'handling'
-    ? (handling === 'rush' ? new RushDrill(undefined, store.data.bests.rushLevel ?? 0) : handling === 'race' ? new FloorRaceDrill(lengths) : handling === 'legs' ? new BetweenLegsDrill(duration) : new HandlingDrill(duration, switchHands))
-    : mode === 'agility' ? new AgilityDrill(agility, duration) : new ShootingDrill(shooting);
+    ? (handling === 'rush' ? new RushDrill(undefined, store.data.bests.rushLevel ?? 0) : handling === 'race' ? new FloorRaceDrill(savedTime('raceLengths', 4)) : handling === 'legs' ? new BetweenLegsDrill(savedTime('legs', 30)) : new HandlingDrill(savedTime('targets', 60), switchHands))
+    : mode === 'agility' ? new AgilityDrill(agility, savedTime(agility, 30)) : new ShootingDrill(shooting, undefined, savedTime('shoot', 0));
   const back = () => setup(mode, mode === 'agility' ? agility : mode === 'handling' ? handling : undefined);
   mount(h('div.screen.nonav', {},
     h('button.back', { onClick: home }, '‹ Back'),
@@ -275,15 +307,16 @@ export function proDetail(id: string) {
   mount(h('div.screen.nonav', {},
     h('button.back', { onClick: () => { cancelAnimationFrame(raf); proList(); } }, '‹ Pro Workouts'),
     h('h1', {}, w.name),
-    h('p.mute', { style: { marginTop: 0 } }, `${w.category} · ${w.duration}s${w.targetReps ? ` · ${w.targetReps} reps` : ''}`),
+    h('p.mute', { style: { marginTop: 0 } }, w.category),
     c,
     h('div.row', { style: { marginTop: '10px' } },
       h('button.btn.ghost.small', { onClick: () => { unlockAudio(); voiceOn = !voiceOn; lastCue = ''; } }, '🔊 Coach voice'),
       h('span.mute.small', {}, 'Mirror the demo like a mirror.')),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Coaching points'), h('ol.steps', {}, ...w.cues.map((q) => h('li', {}, q.text)))),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Setup'), h('p.mute', { style: { margin: 0 } }, w.setup)),
-    h('button.btn', { style: { marginTop: '16px' }, onClick: () => { cancelAnimationFrame(raf); start(() => new ProDrill(id), false, back); } }, 'Start workout'),
-    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => { cancelAnimationFrame(raf); start(() => new ProDrill(id), true, back); } }, 'Try Demo Mode (no camera)'),
+    timeCard(`pro-${id}`, w.duration),
+    h('button.btn', { style: { marginTop: '16px' }, onClick: () => { cancelAnimationFrame(raf); start(() => new ProDrill(id, undefined, savedTime(`pro-${id}`, w.duration)), false, back); } }, 'Start workout'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => { cancelAnimationFrame(raf); start(() => new ProDrill(id, undefined, savedTime(`pro-${id}`, w.duration)), true, back); } }, 'Try Demo Mode (no camera)'),
   ), () => cancelAnimationFrame(raf));
   tick();
 }
@@ -291,26 +324,23 @@ export function proDetail(id: string) {
 // ------------------------------------------------------------------ Skill Challenge
 export function skillChallenge() {
   if (isKid(store.settings)) return kidPlay('skill');
-  let work = 20;
   const best = store.data.bests;
-  const chips = h('div.chips');
-  const render = () => chips.replaceChildren(...[15, 20, 30].map((v) => h(`button.chip${work === v ? '.on' : ''}`, { onClick: () => { work = v; render(); } }, `${v} s`)));
-  render();
-  const go = (demo: boolean) => start(() => new SkillDrill(work), demo, skillChallenge);
+  const go = (demo: boolean) => start(challenge, demo, skillChallenge);
   mount(h('div.screen.nonav', {},
     h('button.back', { onClick: home }, '‹ Back'),
     h('h1', {}, 'Skill Challenge'),
-    h('p.mute', { style: { marginTop: 0 } }, 'Five moves in a row. Take the ball through green rings 1, 2 and 3 in order. Each ring is 10 points, and finishing all three adds 20.'),
+    h('p.mute', { style: { marginTop: 0 } }, 'Five moves in a row. Take the ball through green squares 1, 2 and 3 in order. Each square is 10 points, and finishing all three adds 20.'),
     best.skillPoints ? h('p', { style: { fontWeight: 800 } }, `Your best: ${best.skillPoints} points (per 20 s a move)`) : null,
-    h('div.card', {}, h('h3', {}, 'Time per move'), chips),
+    challengeTimes(), introToggle(),
     h('button.btn', { style: { marginTop: '14px' }, onClick: () => go(false) }, 'Start with camera'),
     h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => go(true) }, 'Try Demo Mode (no camera)'),
+    leaderboard('skillPoints'),
     h('h2', {}, 'The moves'),
     h('p.mute.small', { style: { marginTop: 0 } }, 'Tap a move to watch it and practice it on its own.'),
     moveList(skillChallenge),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Setup'), h('ol.steps', {},
       h('li', {}, 'Prop the device on the floor with the front camera facing you.'),
-      h('li', {}, 'Stand 8–10 ft back so you can see yourself from head to feet.'),
+      h('li', {}, "Stand back until you can see your feet. It’s OK if the top of your head is cut off."),
       h('li', {}, 'Stand tall and face the camera for the countdown. A short demo plays before each move.'))),
   ));
 }
@@ -322,6 +352,15 @@ function moveList(back: () => void) {
       h('div.ic', {}, m.icon), h('div.grow', {}, h('b', {}, m.name), h('div.mute.small', {}, m.blurb)),
       b ? h('span.pill', {}, `${b} pts`) : h('span.mute', {}, '›'));
   }));
+}
+
+/** Everyone on this device ranked on one move. */
+function leaderboard(key: string) {
+  const rows = store.profiles.filter((p) => p.bests[key]).sort((a, b) => b.bests[key] - a.bests[key]);
+  if (store.profiles.length < 2 || !rows.length) return null;
+  return h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, '🏆 Leaderboard'),
+    ...rows.map((p, i) => h('div.row.spread', { style: { padding: '6px 0' } }, h('b', {}, `${['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} ${p.avatar} ${displayName(p)}`), h('span', {}, `${p.bests[key]} pts`))),
+    h('p.mute.small', { style: { margin: '6px 0 0' } }, 'Best points per 20 seconds, so any length counts.'));
 }
 
 export function moveDetail(id: string, from: () => void) {
@@ -354,8 +393,10 @@ export function moveDetail(id: string, from: () => void) {
     c, controls,
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Your three spots'), h('ol.steps', {}, ...m.steps.map((s) => h('li', {}, s)))),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'How to stand'), h('p.mute', { style: { margin: 0 } }, m.stand)),
-    h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(() => new SkillDrill(30, undefined, [m]), false, back) }, 'Practice for 30 seconds'),
-    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(() => new SkillDrill(30, undefined, [m]), true, back) }, 'Try Demo Mode (no camera)'),
+    timeCard(`skill_${id}`, 30), introToggle(),
+    leaderboard(`skill_${id}`),
+    h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(() => new SkillDrill(savedTime(`skill_${id}`, 30), undefined, [m]), false, back) }, 'Start with camera'),
+    h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(() => new SkillDrill(savedTime(`skill_${id}`, 30), undefined, [m]), true, back) }, 'Try Demo Mode (no camera)'),
   ), () => cancelAnimationFrame(raf));
   tick();
 }
@@ -413,7 +454,7 @@ function profileFields(redraw: () => void) {
   ];
 }
 
-function toggleRow(label: string, key: 'voice' | 'sounds' | 'skeleton', sub?: string) {
+function toggleRow(label: string, key: 'voice' | 'sounds' | 'skeleton' | 'skipIntros', sub?: string) {
   const t = h(`button.toggle${store.settings[key] ? '.on' : ''}`, { 'aria-label': label });
   t.onclick = () => { store.update({ [key]: !store.settings[key] } as any); t.classList.toggle('on', store.settings[key]); };
   return h('div.switch', {}, h('div', {}, h('b', {}, label), sub ? h('div.mute.small', {}, sub) : null), t);
@@ -432,6 +473,7 @@ export function settings() {
       toggleRow('Voice coaching', 'voice', 'Spoken feedback: release angle, arc, cues'),
       toggleRow('Sound effects', 'sounds'),
       toggleRow('Show skeleton', 'skeleton', 'Draw your tracked body on screen'),
+      toggleRow('Skip intros', 'skipIntros', 'No demo or read-aloud before a skill starts'),
       h('div.field', {}, h('label', {}, 'Hoop height'), hoop),
       h('div.field', {}, h('label', {}, 'Shooting camera height (tripod)'), cam)),
     h('div.card', { style: { marginTop: '12px' } },

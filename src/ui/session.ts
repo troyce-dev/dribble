@@ -1,7 +1,8 @@
 import { h, mount } from './dom';
-import type { Drill } from '../drills/base';
+import { BallHalo, type Drill } from '../drills/base';
 import { ShootingDrill } from '../drills/shooting';
 import { Viewport } from '../core/viewport';
+import { BallFinder } from '../core/ball';
 import { Vision, type Detections } from '../core/vision';
 import { openCamera, closeCamera, keepAwake } from '../core/camera';
 import { SimSource } from '../core/sim';
@@ -103,6 +104,11 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     if (drill.onTap({ x: e.clientX - r.left, y: e.clientY - r.top }, last)) renderButtons(true);
   });
 
+  const finder = new BallFinder(drill.players);
+  // Seeing the ball held still first teaches the tracker its colour.
+  const showBall = drill.needsBall && !sim && !(drill instanceof ShootingDrill);
+  const halos = Array.from({ length: drill.players }, () => new BallHalo());
+  let ballSeen = 0, askedT = 0;
   let phase: 'setup' | 'countdown' | 'run' | 'done' = 'setup';
   let readySince = 0, cdStart = 0, lastT = performance.now(), lastVideoTime = -1;
   let det: Detections = { pose: null, balls: [] };
@@ -127,6 +133,8 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     return { pose: poses[0] ?? null, poses, balls };
   }
 
+  const srcW0 = () => video!.videoWidth, srcH0 = () => video!.videoHeight;
+
   function loop() {
     if (!running) return;
     raf = requestAnimationFrame(loop);
@@ -146,7 +154,12 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
       const shoot = drill instanceof ShootingDrill && drill.calibrated;
       const wantBall = drill.needsBall && (drill.trackBallClosely || frameNo % 2 === 0 || (drill instanceof ShootingDrill && !drill.calibrated));
       try {
-        det = vision.detect(video, t, wantBall);
+        det = vision.detect(video, t, wantBall && drill instanceof ShootingDrill);
+        if (showBall) {
+          const v = vision;
+          det.balls = finder.find(video, srcW0(), srcH0(), det.poses ?? [], t, wantBall ? (img) => v.detectBalls(img, t, img.width, img.height, 0.1) : null,
+            drill.zones().map((z) => ({ ...vp.toNorm(z), w: z.w / vp.scale / srcW0(), h: z.h / vp.scale / srcH0() })));
+        }
         if (shoot) {
           const pre = (drill as ShootingDrill).preprocess(video, frameNo % 2 === 1 ? vision : null, t);
           extraBalls = pre.balls; netMotion = pre.netMotion;
@@ -164,6 +177,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
     vp.draw(g, sim ? sim.canvas : video!);
     if (store.settings.skeleton && drill.mode !== 'shooting') for (const p of s.poses) drawSkeleton(g, p);
+    if (drill.needsBall && !(drill instanceof ShootingDrill)) halos.forEach((hl, i) => hl.draw(g, halos.length < 2 ? ball : s.balls.find((b) => (b.x >= cw / 2) === (i === 1)) ?? null, t));
 
     // ---- phases
     if (phase === 'setup') {
@@ -172,6 +186,10 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
         readySince = 0;
         msgEl.style.display = '';
         msgEl.replaceChildren(h('div', {}, m), h('div.sub', {}, drill.mode === 'shooting' ? 'Rear camera ~5 ft high, hoop and shooter in frame' : 'Device propped up, front camera facing you'));
+      } else if (showBall && ballSeen < 4 && t - (askedT ||= t) < 6000) {
+        if (s.balls.length && s.balls.length >= drill.players && s.balls.every((b) => b.score > 0.3)) ballSeen++;
+        msgEl.style.display = '';
+        msgEl.replaceChildren(h('div', {}, '🏀 Hold the ball out to the side'), h('div.sub', {}, 'So I can learn what it looks like'));
       } else {
         readySince ||= t;
         msgEl.style.display = '';
@@ -201,6 +219,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     const hd = drill.hud(f);
     scoreEl.replaceChildren(h('div.big', {}, hd.big ?? ''), h('div.lbl', {}, hd.bigLabel ?? ''));
     timerEl.textContent = phase === 'run' || drill.mode === 'shooting' ? hd.timer ?? '' : drill.duration ? `${Math.floor(drill.duration / 60)}:${String(drill.duration % 60).padStart(2, '0')}` : '';
+    timerEl.classList.toggle('hurry', phase === 'run' && !!drill.duration && /^0:0[0-5]$/.test(timerEl.textContent ?? ''));
     timerEl.style.visibility = timerEl.textContent ? 'visible' : 'hidden';
     chipsEl.replaceChildren(...hd.chips.map((c) => h(`div.hud-chip${c.tone ? '.' + c.tone : ''}`, {}, c.label, h('b', {}, c.value))));
   }

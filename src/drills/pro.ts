@@ -15,13 +15,17 @@ export class ProDrill extends Drill {
   private lastCue = '';
   private lastCueT = 0;
 
-  constructor(workoutId: string, cfg?: Settings) {
+  private target?: number;
+
+  /** Without `secs` the workout uses its own length and stops at its rep target. */
+  constructor(workoutId: string, cfg?: Settings, secs?: number) {
     super(cfg);
     this.w = workoutById(workoutId);
     this.id = `pro-${this.w.id}`;
     this.title = this.w.name;
     this.facing = this.w.facing;
-    this.duration = this.w.duration;
+    this.duration = secs ?? this.w.duration;
+    this.target = secs ? undefined : this.w.targetReps;
     this.needsLegs = this.w.needsLegs;
     this.needsBall = this.w.category === 'Handling';
     this.an = this.w.analyzer(this.cfg.hand, this.cfg.heightIn);
@@ -35,7 +39,7 @@ export class ProDrill extends Drill {
 
   update(f: Frame) {
     this.an.update(f);
-    if (this.w.targetReps && this.an.reps() >= this.w.targetReps) this.done = true;
+    if (this.target && this.an.reps() >= this.target) this.done = true;
     const c = this.an.cue();
     if (c && (c !== this.lastCue || f.t - this.lastCueT > 5000) && f.t - this.lastCueT > 2500) { this.say(c); this.lastCue = c; this.lastCueT = f.t; }
     this.score = this.an.reps() * 10;
@@ -55,7 +59,7 @@ export class ProDrill extends Drill {
 
   hud(): Hud {
     return {
-      big: String(this.an.reps()), bigLabel: this.w.targetReps ? `OF ${this.w.targetReps} REPS` : 'REPS',
+      big: String(this.an.reps()), bigLabel: this.target ? `OF ${this.target} REPS` : 'REPS',
       timer: fmtTime((this.duration ?? 0) - this.elapsed),
       chips: this.an.stats().slice(1).map((s) => ({ label: s.label, value: s.value })),
     };

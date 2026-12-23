@@ -1,8 +1,8 @@
 import type { Hand } from '../core/types';
 import { drawFig, type P2 } from './figure';
 import { movePose, project, sided, type Move } from './moves';
-import { SPOT_R } from '../analysis/spots';
-import { label, openRing } from '../drills/base';
+import { zoneSize } from '../analysis/spots';
+import { label, openSquare } from '../drills/base';
 import type { Workout } from './workouts';
 
 /**
@@ -47,7 +47,7 @@ export function drawDemo(g: CanvasRenderingContext2D, w: Workout, t: number, han
 }
 
 /**
- * Demonstration of a Skill Challenge move, with its three numbered rings. `turn` (radians)
+ * Demonstration of a Skill Challenge move, with its three numbered squares. `turn` (radians)
  * overrides the viewing angle.
  */
 export function drawMove(g: CanvasRenderingContext2D, m: Move, t: number, hand: Hand, box: { x: number; y: number; w: number; h: number }, turn?: number) {
@@ -64,13 +64,14 @@ export function drawMove(g: CanvasRenderingContext2D, m: Move, t: number, hand: 
   g.fillStyle = 'rgba(0,0,0,0.3)';
   g.beginPath(); g.ellipse(cx, floorY + s * 0.02, s * 0.24, s * 0.035, 0, 0, Math.PI * 2); g.fill();
   drawFig(g, fig, place, s);
-  // The next ring to reach is the bold one.
+  // The next square to reach is the bold one.
   const near = m.spots.map((p) => { let bu = 0, bd = 9; for (let u = 0; u <= 1; u += 0.02) { const b = m.ball(u), d = Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z); if (d < bd - 0.005) { bd = d; bu = u; } } return bu; });
   const next = near.findIndex((u) => u >= fig.u);
+  const [zw, zh] = zoneSize(m, yaw * fig.side), r = { w: zw * s, h: zh * s };
   m.spots.forEach((p, i) => {
     const c = place(project(sided(p, fig.side), yaw));
-    openRing(g, c, s * SPOT_R, { lw: i === next ? s * 0.02 : s * 0.011 });
-    label(g, String(i + 1), { x: c.x, y: c.y - s * (SPOT_R + 0.05) }, Math.max(13, s * 0.055));
+    openSquare(g, c, r, { lw: i === next ? s * 0.02 : s * 0.011 });
+    label(g, String(i + 1), { x: c.x, y: c.y }, Math.max(13, s * 0.055));
   });
   g.restore();
 }

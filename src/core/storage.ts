@@ -9,8 +9,10 @@ export interface Settings {
   sounds: boolean;
   difficulty: 'rookie' | 'pro' | 'elite';
   camHeightFt: number;  // tripod height for shooting
-  ageGroup: AgeGroup;   // Kid Mode for 5-8 and 9-12
+  ageGroup: AgeGroup;   // Kid Mode for 12 and under
   hoopFt: number;       // rim height
+  skipIntros: boolean;  // no demo before each Skill Challenge move
+  times: Record<string, number>; // chosen length per skill (s)
   skeleton: boolean;    // draw tracked skeleton overlay
 }
 
@@ -36,7 +38,7 @@ const KEY = 'courtvision.v2';
 const OLD_KEY = 'courtvision.v1';
 export const AVATARS = ['🏀', '🔥', '⚡', '🦅', '🐐', '👑', '🚀', '🎯', '🦁', '🐺', '🌟', '💎'];
 const newId = () => Math.random().toString(36).slice(2, 9);
-export const defaultSettings = (): Settings => ({ name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, ageGroup: 'adult', hoopFt: 10, skeleton: true });
+export const defaultSettings = (): Settings => ({ name: '', heightIn: 70, hand: 'right', voice: true, sounds: true, difficulty: 'pro', camHeightFt: 5, ageGroup: 'adult', hoopFt: 10, skipIntros: false, times: {}, skeleton: true });
 const defaults = (over: Partial<Data> = {}): Data => ({
   id: newId(), avatar: AVATARS[0], settings: defaultSettings(),
   history: [], xp: 0, badges: {}, bests: {}, days: [], onboarded: false, challengeDone: [], wins: 0, games: 0, ...over,
@@ -227,7 +229,7 @@ const KID_CHALLENGES: Challenge[] = [
 ];
 export function todaysChallenge(d = new Date(), group: AgeGroup = store.settings.ageGroup) {
   const day = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
-  const list = group === 'mini' ? MINI_CHALLENGES : group === 'kid' ? KID_CHALLENGES : CHALLENGES;
+  const list = group === 'mini' ? MINI_CHALLENGES : group !== 'adult' ? KID_CHALLENGES : CHALLENGES;
   return list[day % list.length];
 }
 export const todayIso = () => iso(new Date());

@@ -1,6 +1,7 @@
-import { Drill, label, type Hud } from './base';
+import { Drill, label, type ActionButton, type Hud } from './base';
 import type { Ball, Frame, Pt, SessionSummary, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
+import { SkillDrill } from './skill';
 import { hipMid, torsoVisible } from '../core/pose';
 
 const COLORS = ['#FF7A1A', '#4DD2FF'];
@@ -16,6 +17,7 @@ export class HeadToHeadDrill extends Drill {
   facing = 'user' as const;
   players = 2;
   subs: Drill[];
+  private halfW = 0;
   private frames: Frame[] = [];
   private firstDoneT: number | null = null;
 
@@ -30,7 +32,7 @@ export class HeadToHeadDrill extends Drill {
 
   /** Split the full frame into each player's half (sub-drills see a narrower screen). */
   private split(f: Frame): Frame[] {
-    const half = f.w / 2;
+    const half = this.halfW = f.w / 2;
     const poses = (f.poses ?? (f.pose ? [f.pose] : [])).filter((p) => torsoVisible(p));
     const balls = f.balls ?? (f.ball ? [f.ball] : []);
     const used = new Set<number>();
@@ -95,6 +97,15 @@ export class HeadToHeadDrill extends Drill {
     g.restore();
     const lead = this.leader();
     this.names.forEach((n, i) => label(g, `${lead === i ? '👑 ' : ''}${n}`, { x: i * half + half / 2, y: 150 }, 20, COLORS[i]));
+  }
+
+  zones() { return this.subs.flatMap((s, i) => s.zones().map((z) => ({ ...z, x: z.x + i * this.halfW }))); }
+
+  /** Skipping the demo skips it for both players, so they stay in step. */
+  buttons(): ActionButton[] {
+    const skill = this.subs.filter((s): s is SkillDrill => s instanceof SkillDrill);
+    if (!skill.length || !skill[0].canSkip) return [];
+    return [{ id: 'skip', label: 'Skip intro ⏭', tone: 'good', onClick: () => { skill.forEach((s) => s.skipIntro()); this.duration = skill[0].duration; } }];
   }
 
   leader(): number | null {
