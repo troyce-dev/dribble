@@ -11,8 +11,9 @@ interface Blob { x: number; y: number; n: number; fill: number }
 const DET = 320, GRID = 144;
 /** Ball radius in body heights: a big ball on a small child to a small ball on a tall adult. */
 const R_MIN = 0.04, R_MAX = 0.15, R_TYPICAL = 0.072;
-/** Colour as shares of red and green, which barely change with brightness. Starts as basketball orange. */
-const ORANGE = { r: 0.5, g: 0.29, lum: 330 };
+/** Colour as shares of red and green, which barely change with brightness. Starts as a typical
+ * orange-brown leather game ball (measured from a Wilson Evolution) until the real one has been seen. */
+const ORANGE = { r: 0.53, g: 0.272, lum: 300 };
 
 function makeCanvas(size: number, read = true) {
   const c = document.createElement('canvas');
@@ -167,7 +168,7 @@ class PlayerBall {
     if (!d || !a || this.learned < 3) return known;
     if (this.empty.length !== zones.length) this.empty = zones.map(() => null);
     const k = a.s / GRID, x0 = a.x - a.s / 2, y0 = a.y - a.s / 2, limbs = this.limbs(p), full = Math.PI * (this.r * H) ** 2 / (k * k);
-    let best: Ball | null = null, top = 0.45;
+    const seen: { n: number; x: number; y: number; sure: boolean }[] = [];
     zones.forEach((z, i) => {
       let n = 0, sx = 0, sy = 0;
       const X0 = Math.max(0, Math.floor((z.x - z.w - x0) / k)), X1 = Math.min(GRID - 1, Math.ceil((z.x + z.w - x0) / k));
@@ -185,11 +186,18 @@ class PlayerBall {
         if (Math.max(Math.abs(known.x - z.x) - z.w, Math.abs(known.y - z.y) - z.h) > known.r * 1.3) this.empty[i] = base === null ? n : base + (n - base) * 0.15;
         return;
       }
-      if (base === null) return;
-      const part = (n - base) / full;
-      if (part > top) { top = part; best = { x: sx / n, y: sy / n, r: this.r * H, score: 0.28 }; }
+      const extra = n - (base ?? 0);
+      if (extra > 0) seen.push({ n: extra, x: sx / n, y: sy / n, sure: base !== null });
     });
-    return known ?? best;
+    if (known || !seen.length) return known;
+    // The ball can sit across two zones, so add up what neighbouring zones show.
+    const top = seen.reduce((a, b) => (b.n > a.n ? b : a)), near = seen.filter((q) => dist(q, top) < 2.2 * this.r * H);
+    const n = near.reduce((a, q) => a + q.n, 0), part = n / full;
+    // Where the background isn't measured yet, only trust a ball-sized patch, not a floor of the same colour.
+    // (A real ball in motion measures about 0.45-0.5: blur and the hand hide its edges.)
+    const sure = near.reduce((a, q) => a + (q.sure ? q.n : 0), 0) > 0.8 * n;
+    if (part < (sure ? 0.32 : 0.42) || part > 2.2) return null; // a fast ball smears to about twice its size
+    return { x: near.reduce((a, q) => a + q.x * q.n, 0) / n, y: near.reduce((a, q) => a + q.y * q.n, 0) / n, r: this.r * H, score: 0.28 };
   }
 
   /** Skin can look like a basketball, so arms, legs and head are left out. */
