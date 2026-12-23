@@ -116,7 +116,6 @@ export class SkillDrill extends Drill {
       return;
     }
     this.counters(g, f);
-    if (this.showCoach) this.coach(g, f);
     if (tr.body.ready) {
       tr.spots().forEach((p, i) => {
         const active = i === tr.next, fl = this.flash[i];
@@ -134,17 +133,6 @@ export class SkillDrill extends Drill {
       if (tip && this.stageT > 1.5) label(g, tip, { x: f.w / 2, y: f.h * 0.27 }, 26, '#FFD84D');
     }
     this.popups.draw(g, f.dt);
-  }
-
-  /** The coach keeps doing the move beside you, so there is always someone to copy. */
-  showCoach = true;
-  private coach(g: CanvasRenderingContext2D, f: Frame) {
-    const wide = f.w > f.h, w = wide ? Math.min(190, f.w * 0.22) : Math.min(118, f.w * 0.29), h = w * 1.2;
-    const x = f.w - w - 10, y = wide ? 72 : 138;
-    g.save(); g.globalAlpha = 0.92;
-    drawMove(g, this.stage.move, this.stageT, this.cfg.hand, { x, y, w, h });
-    g.restore();
-    label(g, 'COACH', { x: x + w / 2, y: y + 12 }, 11, '#fff');
   }
 
   /** Reps against the goal and live speed, big enough to read from across the room. */

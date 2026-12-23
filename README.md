@@ -27,7 +27,7 @@ No video leaves the phone, and stats are stored only in the browser.
   - Squares are defined in 3-D body space (`src/pro/moves.ts`) and turn with you, so inside-out works from a sideways angle.
   - Each square is as big as its neighbours allow, and touching it with a good part of the ball counts. The tracker also checks inside each square for the ball's colour.
   - If the ball blurs out or goes behind you, square 2 is credited when it reappears in square 3 within 0.7 s. Between the legs also needs split feet.
-  - On screen: a bold outline on the ball, a coach doing the move beside you, reps against a goal (set by age, difficulty and time), and live speed. Results give stars, speed, accuracy and consistency, and each move has a leaderboard for the players on the device.
+  - On screen: a bold outline on the ball, reps against a goal (set by age, difficulty and time), and live speed. Results give stars, speed, accuracy and consistency, and each move has a leaderboard for the players on the device.
 - **🎮 Dribble Rush (endless arcade)** — keep dribbling and smash the buttons that pop up around you. Every 5 hits you level up and buttons appear faster and smaller (3.0 s → 0.65 s). No clock: miss one button and it's game over. The game tells you the level you reached and your record to beat.
 - **🧒 Kid Mode** — pick an age when you add a player. All the age settings are in `src/core/kids.ts`.
   - *Ages 5–7*: Rookie, bigger rings, more time between them, 3 lives in Dribble Rush, a three-move Skill Challenge (simple dribble, crossover, inside-out), either hand in the race, no "eyes up" penalty, 8 ft hoop, instructions read aloud.

@@ -24,7 +24,7 @@ export class HeadToHeadDrill extends Drill {
   constructor(make: (cfg: Settings) => Drill, public cfgs: [Settings, Settings], public names: [string, string]) {
     super(cfgs[0]);
     this.subs = cfgs.map((c) => make(c));
-    this.subs.forEach((s, i) => { s.voiceTag = names[i]; if (s instanceof SkillDrill) s.showCoach = false; });
+    this.subs.forEach((s, i) => { s.voiceTag = names[i]; });
     const a = this.subs[0];
     this.mode = a.mode; this.id = `h2h-${a.id}`; this.title = `Head-to-Head: ${a.title}`;
     this.needsBall = a.needsBall; this.needsLegs = a.needsLegs; this.duration = a.duration;
