@@ -1,5 +1,5 @@
 import { h, mount } from './dom';
-import type { Drill } from '../drills/base';
+import { BallHalo, type Drill } from '../drills/base';
 import { ShootingDrill } from '../drills/shooting';
 import { Viewport } from '../core/viewport';
 import { BallFinder } from '../core/ball';
@@ -107,6 +107,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
   const finder = new BallFinder(drill.players);
   // Seeing the ball held still first teaches the tracker its colour.
   const showBall = drill.needsBall && !sim && !(drill instanceof ShootingDrill);
+  const halos = Array.from({ length: drill.players }, () => new BallHalo());
   let ballSeen = 0, askedT = 0;
   let phase: 'setup' | 'countdown' | 'run' | 'done' = 'setup';
   let readySince = 0, cdStart = 0, lastT = performance.now(), lastVideoTime = -1;
@@ -175,7 +176,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
     vp.draw(g, sim ? sim.canvas : video!);
     if (store.settings.skeleton && drill.mode !== 'shooting') for (const p of s.poses) drawSkeleton(g, p);
-    if (store.settings.skeleton && showBall) for (const b of s.balls) { g.strokeStyle = '#FF7A1A'; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, b.r + 4, 0, Math.PI * 2); g.stroke(); }
+    if (drill.needsBall && !(drill instanceof ShootingDrill)) halos.forEach((hl, i) => hl.draw(g, halos.length < 2 ? ball : s.balls.find((b) => (b.x >= cw / 2) === (i === 1)) ?? null, t));
 
     // ---- phases
     if (phase === 'setup') {
@@ -217,6 +218,7 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
     const hd = drill.hud(f);
     scoreEl.replaceChildren(h('div.big', {}, hd.big ?? ''), h('div.lbl', {}, hd.bigLabel ?? ''));
     timerEl.textContent = phase === 'run' || drill.mode === 'shooting' ? hd.timer ?? '' : drill.duration ? `${Math.floor(drill.duration / 60)}:${String(drill.duration % 60).padStart(2, '0')}` : '';
+    timerEl.classList.toggle('hurry', phase === 'run' && !!drill.duration && /^0:0[0-5]$/.test(timerEl.textContent ?? ''));
     timerEl.style.visibility = timerEl.textContent ? 'visible' : 'hidden';
     chipsEl.replaceChildren(...hd.chips.map((c) => h(`div.hud-chip${c.tone ? '.' + c.tone : ''}`, {}, c.label, h('b', {}, c.value))));
   }

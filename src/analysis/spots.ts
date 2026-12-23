@@ -1,5 +1,5 @@
 import type { Ball, Frame, Pt } from '../core/types';
-import { L, ankleMid, clamp, handTip, hipMid, legsVisible, shoulderMid, shoulderWidth, torso, torsoVisible } from '../core/pose';
+import { L, ankleMid, clamp, handTip, hipMid, legsVisible, mean, shoulderMid, shoulderWidth, std, torso, torsoVisible } from '../core/pose';
 import { project, sided, type Move, type V3 } from '../pro/moves';
 import { ActiveHand } from './hands';
 
@@ -67,6 +67,8 @@ export class SpotTracker {
   /** Side the current rep started on (+1 = athlete's left). */
   side: 1 | -1 = 1;
   hits = 0; reps = 0; points = 0; streak = 0; bestStreak = 0;
+  /** Reps begun but not finished in time, and when each clean rep finished. */
+  misses = 0; repTimes: number[] = [];
   lastBallT = -Infinity;
   splitOk = true;
   private ball: Ball | null = null;
@@ -76,6 +78,21 @@ export class SpotTracker {
 
   /** `stepMs`: time allowed between one spot and the next before the rep starts over. */
   constructor(public move: Move, public size = 1, public stepMs = 1800) { this.size = Math.min(size, move.maxSize ?? size); }
+
+  /** Reps per second over the last few reps; drops back to 0 when the player stops. */
+  speed(t: number) {
+    const r = this.repTimes.slice(-5), last = r[r.length - 1];
+    if (r.length < 2) return 0;
+    const each = (last - r[0]) / (r.length - 1);
+    return t - last > Math.max(1500, each * 2.5) ? 0 : 1000 / Math.max(each, t - last);
+  }
+  /** Share of started reps that were finished (0..100). */
+  get accuracy() { const n = this.reps + this.misses; return n ? (100 * this.reps) / n : 0; }
+  /** How even the rhythm is (0..100); null until there are enough reps. */
+  get consistency() {
+    const iv = this.repTimes.slice(1).map((v, i) => v - this.repTimes[i]);
+    return iv.length < 3 ? null : Math.max(0, Math.min(100, 100 * (1 - std(iv) / mean(iv))));
+  }
 
   get radius() { return SPOT_R * this.size * this.body.scale; }
   spots(): Pt[] { return this.move.spots.map((s) => this.body.toScreen(sided(s, this.side))); }
@@ -87,7 +104,7 @@ export class SpotTracker {
     if (!this.body.ready || !p) return [];
     if (this.move.split) this.splitOk = this.isSplit(p);
 
-    if (this.next && f.t - this.stepT > this.stepMs) { this.next = 0; this.streak = 0; }
+    if (this.next && f.t - this.stepT > this.stepMs) { this.next = 0; this.streak = 0; this.misses++; }
     const prev = this.ball, gap = f.t - this.lastBallT;
     const b = f.ball;
     if (b) { this.ball = b; this.lastBallT = f.t; }
@@ -127,7 +144,7 @@ export class SpotTracker {
     if (i === 0) { if (this.paidFirst) points = 0; this.paidFirst = true; } else this.paidFirst = false;
     if (points) this.hits++;
     const complete = i === 2;
-    if (complete) { points += MOVE_BONUS; this.reps++; this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); }
+    if (complete) { points += MOVE_BONUS; this.reps++; this.repTimes.push(t); this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); }
     this.points += points;
     this.next = ((i + 1) % 3) as 0 | 1 | 2;
     this.stepT = t;

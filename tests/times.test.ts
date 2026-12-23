@@ -5,6 +5,8 @@ import { HeadToHeadDrill } from '../src/drills/h2h';
 import { ProDrill } from '../src/drills/pro';
 import { ShootingDrill } from '../src/drills/shooting';
 import { movesFor } from '../src/pro/moves';
+import { repGoal, stars } from '../src/drills/skill';
+import { SpotTracker } from '../src/analysis/spots';
 import { components } from '../src/core/ball';
 
 const cfg = defaultSettings();
@@ -51,4 +53,21 @@ it('groups touching cells into blobs', () => {
   for (let y = 2; y < 6; y++) for (let x = 3; x < 7; x++) m[y * 20 + x] = 1;
   for (let x = 12; x < 20; x++) m[15 * 20 + x] = 1;
   expect(components(m, 20)).toEqual([{ x: 4.5, y: 3.5, n: 16, fill: 1 }, { x: 15.5, y: 15, n: 8, fill: 1 }]);
+});
+
+describe('Rep goals and scores', () => {
+  it('scales goals with time, age and level', () => {
+    const m = movesFor('adult')[1];
+    expect(repGoal(m, 60, cfg)).toBeGreaterThan(repGoal(m, 20, cfg));
+    expect(repGoal(m, 30, { ...cfg, ageGroup: 'eight' })).toBeLessThan(repGoal(m, 30, { ...cfg, ageGroup: 'kid' }));
+    expect(repGoal(m, 30, { ...cfg, difficulty: 'elite' })).toBeGreaterThan(repGoal(m, 30, cfg));
+    expect([0, 4, 7, 10, 18].map((r) => stars(r, 10))).toEqual([0, 1, 2, 3, 3]);
+  });
+  it('measures speed, accuracy and consistency', () => {
+    const t = new SpotTracker(movesFor('adult')[1]);
+    expect(t.speed(0)).toBe(0); expect(t.consistency).toBeNull();
+    t.repTimes = [0, 1000, 2000, 3000, 4000]; t.reps = 5; t.misses = 5;
+    expect(t.speed(4000)).toBe(1); expect(t.speed(9000)).toBe(0);
+    expect(t.accuracy).toBe(50); expect(t.consistency).toBe(100);
+  });
 });

@@ -84,6 +84,35 @@ export function openRing(g: CanvasRenderingContext2D, p: Pt, r: number, o: { col
   g.restore();
 }
 
+/** Follows the ball with a glowing ring and a fading trail, so the player can see it is being tracked. */
+export class BallHalo {
+  private trail: { x: number; y: number; r: number; t: number }[] = [];
+  draw(g: CanvasRenderingContext2D, b: { x: number; y: number; r: number } | null, t: number) {
+    const prev = this.trail[this.trail.length - 1];
+    if (b) {
+      if (prev && Math.hypot(b.x - prev.x, b.y - prev.y) > b.r * 9) this.trail = [];
+      // The measured size flickers, so ease it.
+      this.trail.push({ x: b.x, y: b.y, r: prev ? prev.r + (b.r - prev.r) * 0.25 : b.r, t });
+    }
+    this.trail = this.trail.filter((q) => t - q.t < 380);
+    const now = this.trail[this.trail.length - 1];
+    if (!now) return;
+    g.save();
+    g.lineCap = 'round';
+    for (let i = 1; i < this.trail.length; i++) {
+      const a = this.trail[i - 1], q = this.trail[i], k = 1 - (t - q.t) / 380;
+      g.globalAlpha = 0.55 * k; g.strokeStyle = RING_GREEN; g.lineWidth = Math.max(2, q.r * 1.5 * k);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(q.x, q.y); g.stroke();
+    }
+    g.globalAlpha = 1 - (t - now.t) / 380;
+    g.strokeStyle = '#2FD3FF'; g.lineWidth = Math.max(3, now.r * 0.16);
+    g.beginPath(); g.arc(now.x, now.y, now.r * 1.4, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 2;
+    for (let i = 0; i < 3; i++) { const a = t / 400 + (i * Math.PI * 2) / 3; g.beginPath(); g.arc(now.x, now.y, now.r * 1.4 + 6, a, a + 0.9); g.stroke(); }
+    g.restore();
+  }
+}
+
 export function label(g: CanvasRenderingContext2D, text: string, p: Pt, size = 18, color = '#fff', align: CanvasTextAlign = 'center') {
   g.save();
   g.font = `800 ${size}px system-ui, -apple-system, sans-serif`;

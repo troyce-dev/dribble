@@ -2,11 +2,18 @@ import { Drill, Popups, RING_GREEN, fmtTime, label, openRing, type ActionButton,
 import type { Frame, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
 import { ease, isKid, isMini } from '../core/kids';
-import { L, legsVisible, vis } from '../core/pose';
+import { L, legsVisible, mean, vis } from '../core/pose';
 import { SpotTracker } from '../analysis/spots';
 import { movesFor, type Move } from '../pro/moves';
 import { drawMove } from '../pro/demo';
 import { sfx } from '../core/audio';
+
+/** Rep goal for a move: how many a player at this level and age should finish in the time given. */
+export function repGoal(m: Move, secs: number, s: Settings) {
+  const pace = { rookie: 2.2, pro: 1.6, elite: 1.2 }[s.difficulty] * { mini: 1.6, eight: 1.35, kid: 1.15, adult: 1 }[s.ageGroup];
+  return Math.max(3, Math.round(secs / (m.period * pace)));
+}
+export const stars = (reps: number, goal: number) => (reps >= goal ? 3 : reps >= goal * 0.7 ? 2 : reps >= goal * 0.35 ? 1 : 0);
 
 /** Demo length before each move; with intros off there is just time to get set. */
 export const introFor = (s: Settings) => (s.skipIntros ? 3 : ease(s).intro);
@@ -41,12 +48,14 @@ export class SkillDrill extends Drill {
     this.id = this.full ? 'skill-challenge' : `skill-${moves[0].id}`;
     this.title = this.full ? 'Skill Challenge' : `${moves[0].name} Spots`;
     this.stages = moves.map((move) => ({ move, tr: new SpotTracker(move, SIZE[this.cfg.difficulty] * e.size, e.stepMs) }));
+    this.goals = moves.map((m, i) => repGoal(m, this.works[i], this.cfg));
     this.duration = this.total();
   }
   full: boolean;
   /** Seconds of demonstration, then of work, for each move. */
   intros: number[];
   works: number[];
+  goals: number[];
   private total(n = this.works.length) { let s = 0; for (let i = 0; i < n; i++) s += this.intros[i] + this.works[i]; return s; }
 
   get index() { let i = 0; while (i < this.works.length - 1 && this.elapsed >= this.total(i + 1)) i++; return i; }
@@ -88,7 +97,8 @@ export class SkillDrill extends Drill {
     for (const e of tr.update(f)) {
       this.flash[e.index] = 1;
       if (e.points) this.popups.add(`+${e.points}`, { x: e.at.x, y: e.at.y - tr.radius }, e.complete ? '#FFD84D' : '#7CFFB2');
-      if (e.complete) { sfx.make(); if (tr.reps % 5 === 0) this.say(`${tr.reps} ${move.name}s!`); } else if (e.points) sfx.hit();
+      if (e.complete && tr.reps === this.goals[this.index]) { sfx.go(); this.popups.add('GOAL!', { x: f.w / 2, y: f.h * 0.35 }, '#FFD84D'); this.say('Goal! Keep going!', true); }
+      else if (e.complete) { sfx.make(); if (tr.reps % 5 === 0) this.say(`${tr.reps} ${move.name}s!`); } else if (e.points) sfx.hit();
     }
     this.score = this.stages.reduce((a, s) => a + s.tr.points, 0);
   }
@@ -105,6 +115,7 @@ export class SkillDrill extends Drill {
       }
       return;
     }
+    this.counters(g, f);
     if (tr.body.ready) {
       tr.spots().forEach((p, i) => {
         const active = i === tr.next, fl = this.flash[i];
@@ -124,6 +135,27 @@ export class SkillDrill extends Drill {
     this.popups.draw(g, f.dt);
   }
 
+  /** Reps against the goal and live speed, big enough to read from across the room. */
+  private counters(g: CanvasRenderingContext2D, f: Frame) {
+    const { tr } = this.stage, goal = this.goals[this.index], k = Math.max(0.7, Math.min(1.2, f.h / 760)), met = tr.reps >= goal;
+    const w = 104 * k, h = 66 * k, x = 10, y0 = Math.max(f.h * 0.34, 172);
+    const box = (i: number, big: string, small: string, name: string, color: string) => {
+      const y = y0 + i * (h + 8);
+      g.save();
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill();
+      g.font = `800 ${34 * k}px system-ui, -apple-system, sans-serif`;
+      const bw = g.measureText(big).width;
+      g.font = `800 ${17 * k}px system-ui, -apple-system, sans-serif`;
+      const left = x + (w - bw - g.measureText(small).width) / 2;
+      label(g, big, { x: left, y: y + 25 * k }, 34 * k, color, 'left');
+      if (small) label(g, small, { x: left + bw, y: y + 31 * k }, 17 * k, color, 'left');
+      label(g, name, { x: x + w / 2, y: y + 53 * k }, 12 * k, '#fff');
+      g.restore();
+    };
+    box(0, String(tr.reps), `/${goal}`, 'REPS', met ? RING_GREEN : '#fff');
+    if (y0 + 2 * h + 8 < f.h - 10) box(1, tr.speed(f.t).toFixed(1), '', 'REPS A SEC', '#fff');
+  }
+
   hud(): Hud {
     const { move, tr } = this.stage;
     return {
@@ -132,8 +164,7 @@ export class SkillDrill extends Drill {
       chips: [
         ...(this.full ? [{ label: 'Move', value: `${this.index + 1}/${this.stages.length}` }] : []),
         { label: move.name, value: `${tr.points}`, tone: 'good' as const },
-        { label: 'Clean reps', value: String(tr.reps) },
-        { label: 'Spots', value: String(tr.hits) },
+        ...(tr.streak > 1 ? [{ label: 'Streak', value: String(tr.streak) }] : []),
       ],
     };
   }
@@ -144,6 +175,7 @@ export class SkillDrill extends Drill {
     const m: Record<string, number> = {
       spotHits: this.stages.reduce((a, s) => a + s.tr.hits, 0),
       cleanMoves: this.stages.reduce((a, s) => a + s.tr.reps, 0),
+      stars: this.stages.reduce((a, s, i) => a + stars(s.tr.reps, this.goals[i]), 0),
       movesScored: this.stages.filter((s) => s.tr.reps >= 3).length,
     };
     // Points per 20 s, so records are comparable whichever stage length was picked.
@@ -155,11 +187,18 @@ export class SkillDrill extends Drill {
 
   stats(): StatLine[] {
     const m = this.metrics();
-    const weak = [...this.stages].sort((a, b) => a.tr.points - b.tr.points)[0];
+    const weak = this.stages.map((s, i) => ({ ...s, k: s.tr.reps / this.goals[i] })).sort((a, b) => a.k - b.k)[0];
+    const reps = m.cleanMoves, tries = reps + this.stages.reduce((a, s) => a + s.tr.misses, 0);
+    const even = this.stages.map((s) => s.tr.consistency).filter((v): v is number => v !== null);
+    const secs = this.works.reduce((a, b, i) => a + Math.max(0, Math.min(b, this.elapsed - this.total(i) - this.intros[i])), 0);
     return [
+      { label: 'Stars', value: `⭐ ${m.stars}/${this.stages.length * 3}`, hint: '3 for reaching the rep goal' },
+      { label: 'Speed', value: secs ? (reps / secs).toFixed(1) : '—', hint: 'Reps a second' },
+      { label: 'Accuracy', value: tries ? `${Math.round((100 * reps) / tries)}%` : '—', hint: 'Reps started that you finished' },
+      { label: 'Consistency', value: even.length ? `${Math.round(mean(even))}%` : '—', hint: 'How even your rhythm was' },
       { label: 'Spots hit', value: String(m.spotHits), hint: '10 points each' },
       { label: 'Clean reps', value: String(m.cleanMoves), hint: 'All 3 spots in order: +20' },
-      ...this.stages.map(({ move, tr }) => ({ label: `${move.icon} ${move.name}`, value: `${tr.points} pts`, hint: `${tr.reps} clean reps · best streak ${tr.bestStreak}` })),
+      ...this.stages.map(({ move, tr }, i) => ({ label: `${move.icon} ${move.name}`, value: '★'.repeat(stars(tr.reps, this.goals[i])).padEnd(3, '☆'), hint: `${tr.reps}/${this.goals[i]} reps · ${tr.points} pts · best streak ${tr.bestStreak}` })),
       ...(this.full && !isMini(this.cfg) ? [{ label: 'Work on next', value: weak.move.name, hint: weak.move.steps[1] }] : []),
     ];
   }

@@ -1,5 +1,5 @@
 import { h, mount, toast } from './dom';
-import { store, levelFor, levelTitle, streak, BADGES, BEST_KEYS, todaysChallenge, todayIso } from '../core/storage';
+import { store, displayName, levelFor, levelTitle, streak, BADGES, BEST_KEYS, todaysChallenge, todayIso } from '../core/storage';
 import { unlockAudio } from '../core/audio';
 import { runSession } from './session';
 import { HandlingDrill } from '../drills/handling';
@@ -176,7 +176,7 @@ function kidPlay(id: PlayId) {
     h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(p.make, false, () => kidPlay(id)) }, '▶ Start'),
     readBtn,
     h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(p.make, true, () => kidPlay(id)) }, '👀 Watch how it works'),
-    id === 'skill' ? h('div', {}, h('h2', {}, 'Practice one move'), moveList(() => kidPlay('skill'))) : null,
+    id === 'skill' ? h('div', {}, h('h2', {}, 'Practice one move'), moveList(() => kidPlay('skill')), leaderboard('skillPoints')) : null,
   ), stopReading);
   if (isMini(store.settings) && store.settings.voice && !store.settings.skipIntros) read(true);
 }
@@ -334,6 +334,7 @@ export function skillChallenge() {
     challengeTimes(), introToggle(),
     h('button.btn', { style: { marginTop: '14px' }, onClick: () => go(false) }, 'Start with camera'),
     h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => go(true) }, 'Try Demo Mode (no camera)'),
+    leaderboard('skillPoints'),
     h('h2', {}, 'The moves'),
     h('p.mute.small', { style: { marginTop: 0 } }, 'Tap a move to watch it and practice it on its own.'),
     moveList(skillChallenge),
@@ -351,6 +352,15 @@ function moveList(back: () => void) {
       h('div.ic', {}, m.icon), h('div.grow', {}, h('b', {}, m.name), h('div.mute.small', {}, m.blurb)),
       b ? h('span.pill', {}, `${b} pts`) : h('span.mute', {}, '›'));
   }));
+}
+
+/** Everyone on this device ranked on one move. */
+function leaderboard(key: string) {
+  const rows = store.profiles.filter((p) => p.bests[key]).sort((a, b) => b.bests[key] - a.bests[key]);
+  if (store.profiles.length < 2 || !rows.length) return null;
+  return h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, '🏆 Leaderboard'),
+    ...rows.map((p, i) => h('div.row.spread', { style: { padding: '6px 0' } }, h('b', {}, `${['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} ${p.avatar} ${displayName(p)}`), h('span', {}, `${p.bests[key]} pts`))),
+    h('p.mute.small', { style: { margin: '6px 0 0' } }, 'Best points per 20 seconds, so any length counts.'));
 }
 
 export function moveDetail(id: string, from: () => void) {
@@ -384,6 +394,7 @@ export function moveDetail(id: string, from: () => void) {
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Your three spots'), h('ol.steps', {}, ...m.steps.map((s) => h('li', {}, s)))),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'How to stand'), h('p.mute', { style: { margin: 0 } }, m.stand)),
     timeCard(`skill_${id}`, 30), introToggle(),
+    leaderboard(`skill_${id}`),
     h('button.btn', { style: { marginTop: '16px' }, onClick: () => start(() => new SkillDrill(savedTime(`skill_${id}`, 30), undefined, [m]), false, back) }, 'Start with camera'),
     h('button.btn.ghost', { style: { marginTop: '10px' }, onClick: () => start(() => new SkillDrill(savedTime(`skill_${id}`, 30), undefined, [m]), true, back) }, 'Try Demo Mode (no camera)'),
   ), () => cancelAnimationFrame(raf));
@@ -461,7 +472,7 @@ export function settings() {
     h('div.card', { style: { marginTop: '12px' } },
       toggleRow('Voice coaching', 'voice', 'Spoken feedback: release angle, arc, cues'),
       toggleRow('Sound effects', 'sounds'),
-      toggleRow('Show skeleton', 'skeleton', 'Draw your tracked body and ball on screen'),
+      toggleRow('Show skeleton', 'skeleton', 'Draw your tracked body on screen'),
       toggleRow('Skip intros', 'skipIntros', 'No demo or read-aloud before a skill starts'),
       h('div.field', {}, h('label', {}, 'Hoop height'), hoop),
       h('div.field', {}, h('label', {}, 'Shooting camera height (tripod)'), cam)),
