@@ -157,7 +157,8 @@ export async function runSession(drill: Drill, opts: SessionOpts) {
         det = vision.detect(video, t, wantBall && drill instanceof ShootingDrill);
         if (showBall) {
           const v = vision;
-          det.balls = finder.find(video, srcW0(), srcH0(), det.poses ?? [], t, wantBall ? (img) => v.detectBalls(img, t, img.width, img.height, 0.1) : null);
+          det.balls = finder.find(video, srcW0(), srcH0(), det.poses ?? [], t, wantBall ? (img) => v.detectBalls(img, t, img.width, img.height, 0.1) : null,
+            drill.zones().map((z) => ({ ...vp.toNorm(z), w: z.w / vp.scale / srcW0(), h: z.h / vp.scale / srcH0() })));
         }
         if (shoot) {
           const pre = (drill as ShootingDrill).preprocess(video, frameNo % 2 === 1 ? vision : null, t);

@@ -27,7 +27,7 @@ export interface CompeteDrill { id: string; name: string; h2h: boolean; /** `gro
 export const COMPETE_DRILLS: CompeteDrill[] = [
   { id: 'race', name: 'Floor Spot Race', h2h: true, mini: true, make: (c, g) => new FloorRaceDrill(g === 'mini' ? 2 : 4, c), note: 'Step on spots for points; finish fast for a bonus' },
   { id: 'rush', name: '🎮 Dribble Rush', h2h: true, mini: true, make: (c) => new RushDrill(c), note: 'Keep hitting buttons. Most points wins' },
-  { id: 'skill', name: '⭐ Skill Challenge', h2h: true, mini: true, secs: 15, make: (c, g, t) => new SkillDrill(t, c, movesFor(g), introFor({ ...c, skipIntros: store.settings.skipIntros, ageGroup: g })), note: 'Take the ball through rings 1, 2, 3. Most points wins' },
+  { id: 'skill', name: '⭐ Skill Challenge', h2h: true, mini: true, secs: 15, make: (c, g, t) => new SkillDrill(t, c, movesFor(g), introFor({ ...c, skipIntros: store.settings.skipIntros, ageGroup: g })), note: 'Take the ball through squares 1, 2, 3. Most points wins' },
   { id: 'targets', name: 'AR Targets', h2h: true, mini: true, secs: 60, make: (c, _g, t) => new HandlingDrill(t, true, c) },
   { id: 'legs', name: 'Between-the-Legs', h2h: true, secs: 30, make: (c, _g, t) => new BetweenLegsDrill(t, c), note: 'Most between-the-legs wins (faster reps score more)' },
   { id: 'shuffle', name: 'Lateral Shuffle', h2h: true, mini: true, secs: 30, make: (c, _g, t) => new AgilityDrill('shuffle', t, c) },

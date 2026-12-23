@@ -1,8 +1,8 @@
-import { Drill, Popups, RING_GREEN, fmtTime, label, openRing, type ActionButton, type Hud, type SimHint } from './base';
+import { Drill, Popups, RING_GREEN, fmtTime, label, openSquare, type ActionButton, type Hud, type SimHint } from './base';
 import type { Frame, StatLine } from '../core/types';
 import type { Settings } from '../core/storage';
 import { ease, isKid, isMini } from '../core/kids';
-import { L, legsVisible, mean, vis } from '../core/pose';
+import { legsVisible, mean } from '../core/pose';
 import { SpotTracker } from '../analysis/spots';
 import { movesFor, type Move } from '../pro/moves';
 import { drawMove } from '../pro/demo';
@@ -20,7 +20,7 @@ export const introFor = (s: Settings) => (s.skipIntros ? 3 : ease(s).intro);
 const SIZE = { rookie: 1.25, pro: 1, elite: 0.85 };
 
 /**
- * Skill Challenge: five moves back to back. Each move shows three numbered rings around the
+ * Skill Challenge: five moves back to back. Each move shows three numbered squares around the
  * body; take the ball through 1, 2, 3 for points. Give it one move to use it as practice.
  */
 export class SkillDrill extends Drill {
@@ -76,7 +76,7 @@ export class SkillDrill extends Drill {
 
   setupMessage(f: Frame) {
     if (!f.pose) return 'Step into view — whole body, ball in hand';
-    if (!legsVisible(f.pose) || !vis(f.pose[L.nose])) return 'Move back: we need to see you from head to feet';
+    if (!legsVisible(f.pose)) return 'Move back: we need to see your feet';
     return null;
   }
   // Measure size while the athlete stands tall and faces the camera.
@@ -89,14 +89,14 @@ export class SkillDrill extends Drill {
       this.say(`${this.index ? 'Next up: ' : ''}${move.name}. ${this.cfg.skipIntros ? '' : isKid(this.cfg) ? move.easy : move.stand}`, true);
     }
     if (this.stageT < 0) {
-      // Keep following the athlete during the demo so the rings start in the right place.
+      // Keep following the athlete during the demo so the squares start in the right place.
       for (const s of this.stages.slice(this.index)) s.tr.body.update(f.pose);
       return;
     }
     if (this.started !== this.index) { this.started = this.index; sfx.go(); this.say('Go!', true); }
     for (const e of tr.update(f)) {
       this.flash[e.index] = 1;
-      if (e.points) this.popups.add(`+${e.points}`, { x: e.at.x, y: e.at.y - tr.radius }, e.complete ? '#FFD84D' : '#7CFFB2');
+      if (e.points) this.popups.add(`+${e.points}`, { x: e.at.x, y: e.at.y - tr.half.h }, e.complete ? '#FFD84D' : '#7CFFB2');
       if (e.complete && tr.reps === this.goals[this.index]) { sfx.go(); this.popups.add('GOAL!', { x: f.w / 2, y: f.h * 0.35 }, '#FFD84D'); this.say('Goal! Keep going!', true); }
       else if (e.complete) { sfx.make(); if (tr.reps % 5 === 0) this.say(`${tr.reps} ${move.name}s!`); } else if (e.points) sfx.hit();
     }
@@ -116,14 +116,15 @@ export class SkillDrill extends Drill {
       return;
     }
     this.counters(g, f);
+    if (this.showCoach) this.coach(g, f);
     if (tr.body.ready) {
       tr.spots().forEach((p, i) => {
         const active = i === tr.next, fl = this.flash[i];
         g.save();
         g.globalAlpha = active || fl > 0 ? 1 : 0.85;
         const pulse = active ? 1 + 0.06 * Math.sin(f.t / 90) : 1;
-        openRing(g, p, tr.radius * pulse, { lw: active ? Math.max(7, tr.radius * 0.24) : 4, color: fl > 0 ? '#FFFFFF' : RING_GREEN });
-        label(g, String(i + 1), p, Math.max(14, tr.radius * 0.75), active ? '#fff' : '#d8ffe4');
+        openSquare(g, p, { w: tr.half.w * pulse, h: tr.half.h * pulse }, { fill: active ? 0.16 : fl * 0.6, lw: active ? Math.max(7, tr.half.h * 0.2) : 4, color: fl > 0 ? '#FFFFFF' : RING_GREEN });
+        label(g, String(i + 1), p, Math.max(14, tr.half.h * 0.7), active ? '#fff' : '#d8ffe4');
         g.restore();
         this.flash[i] = Math.max(0, fl - f.dt * 4);
       });
@@ -133,6 +134,17 @@ export class SkillDrill extends Drill {
       if (tip && this.stageT > 1.5) label(g, tip, { x: f.w / 2, y: f.h * 0.27 }, 26, '#FFD84D');
     }
     this.popups.draw(g, f.dt);
+  }
+
+  /** The coach keeps doing the move beside you, so there is always someone to copy. */
+  showCoach = true;
+  private coach(g: CanvasRenderingContext2D, f: Frame) {
+    const wide = f.w > f.h, w = wide ? Math.min(190, f.w * 0.22) : Math.min(118, f.w * 0.29), h = w * 1.2;
+    const x = f.w - w - 10, y = wide ? 72 : 138;
+    g.save(); g.globalAlpha = 0.92;
+    drawMove(g, this.stage.move, this.stageT, this.cfg.hand, { x, y, w, h });
+    g.restore();
+    label(g, 'COACH', { x: x + w / 2, y: y + 12 }, 11, '#fff');
   }
 
   /** Reps against the goal and live speed, big enough to read from across the room. */
@@ -169,6 +181,7 @@ export class SkillDrill extends Drill {
     };
   }
 
+  zones() { const { tr } = this.stage; return this.stageT >= 0 && tr.body.ready ? tr.spots().map((p) => ({ ...p, ...tr.half })) : []; }
   simHint(): SimHint { return { kind: 'skill' }; }
 
   metrics() {

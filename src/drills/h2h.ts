@@ -17,13 +17,14 @@ export class HeadToHeadDrill extends Drill {
   facing = 'user' as const;
   players = 2;
   subs: Drill[];
+  private halfW = 0;
   private frames: Frame[] = [];
   private firstDoneT: number | null = null;
 
   constructor(make: (cfg: Settings) => Drill, public cfgs: [Settings, Settings], public names: [string, string]) {
     super(cfgs[0]);
     this.subs = cfgs.map((c) => make(c));
-    this.subs.forEach((s, i) => { s.voiceTag = names[i]; });
+    this.subs.forEach((s, i) => { s.voiceTag = names[i]; if (s instanceof SkillDrill) s.showCoach = false; });
     const a = this.subs[0];
     this.mode = a.mode; this.id = `h2h-${a.id}`; this.title = `Head-to-Head: ${a.title}`;
     this.needsBall = a.needsBall; this.needsLegs = a.needsLegs; this.duration = a.duration;
@@ -31,7 +32,7 @@ export class HeadToHeadDrill extends Drill {
 
   /** Split the full frame into each player's half (sub-drills see a narrower screen). */
   private split(f: Frame): Frame[] {
-    const half = f.w / 2;
+    const half = this.halfW = f.w / 2;
     const poses = (f.poses ?? (f.pose ? [f.pose] : [])).filter((p) => torsoVisible(p));
     const balls = f.balls ?? (f.ball ? [f.ball] : []);
     const used = new Set<number>();
@@ -97,6 +98,8 @@ export class HeadToHeadDrill extends Drill {
     const lead = this.leader();
     this.names.forEach((n, i) => label(g, `${lead === i ? '👑 ' : ''}${n}`, { x: i * half + half / 2, y: 150 }, 20, COLORS[i]));
   }
+
+  zones() { return this.subs.flatMap((s, i) => s.zones().map((z) => ({ ...z, x: z.x + i * this.halfW }))); }
 
   /** Skipping the demo skips it for both players, so they stay in step. */
   buttons(): ActionButton[] {

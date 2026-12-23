@@ -71,7 +71,7 @@ export function home() {
       h('span.mute', {}, '›')),
     h('button.item.skill', { style: { marginTop: '12px' }, onClick: skillChallenge },
       h('div.ic', {}, '⭐'),
-      h('div.grow', {}, h('b', {}, 'Skill Challenge'), h('div.small', {}, store.data.bests.skillPoints ? `5 moves · Your best: ${store.data.bests.skillPoints} pts` : '5 moves · hit rings 1, 2, 3 for points')),
+      h('div.grow', {}, h('b', {}, 'Skill Challenge'), h('div.small', {}, store.data.bests.skillPoints ? `5 moves · Your best: ${store.data.bests.skillPoints} pts` : '5 moves · hit squares 1, 2, 3 for points')),
       h('span', {}, 'PLAY ›')),
     h('button.item.arcade', { style: { marginTop: '12px' }, onClick: () => setup('handling', 'rush') },
       h('div.ic', {}, '🎮'),
@@ -329,7 +329,7 @@ export function skillChallenge() {
   mount(h('div.screen.nonav', {},
     h('button.back', { onClick: home }, '‹ Back'),
     h('h1', {}, 'Skill Challenge'),
-    h('p.mute', { style: { marginTop: 0 } }, 'Five moves in a row. Take the ball through green rings 1, 2 and 3 in order. Each ring is 10 points, and finishing all three adds 20.'),
+    h('p.mute', { style: { marginTop: 0 } }, 'Five moves in a row. Take the ball through green squares 1, 2 and 3 in order. Each square is 10 points, and finishing all three adds 20.'),
     best.skillPoints ? h('p', { style: { fontWeight: 800 } }, `Your best: ${best.skillPoints} points (per 20 s a move)`) : null,
     challengeTimes(), introToggle(),
     h('button.btn', { style: { marginTop: '14px' }, onClick: () => go(false) }, 'Start with camera'),
@@ -340,7 +340,7 @@ export function skillChallenge() {
     moveList(skillChallenge),
     h('div.card', { style: { marginTop: '12px' } }, h('h3', {}, 'Setup'), h('ol.steps', {},
       h('li', {}, 'Prop the device on the floor with the front camera facing you.'),
-      h('li', {}, 'Stand 8–10 ft back so you can see yourself from head to feet.'),
+      h('li', {}, "Stand back until you can see your feet. It’s OK if the top of your head is cut off."),
       h('li', {}, 'Stand tall and face the camera for the countdown. A short demo plays before each move.'))),
   ));
 }

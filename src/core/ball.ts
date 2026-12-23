@@ -3,6 +3,8 @@ import { L, dist, hipMid, shoulderWidth, torso, torsoVisible, vis } from './pose
 
 /** Runs the ball model on a square image; coordinates are 0..1 of that image. */
 export type DetectFn = (img: HTMLCanvasElement) => Ball[];
+/** A target zone: centre, half width and half height. */
+export interface Zone { x: number; y: number; w: number; h: number }
 type Seg = [Pt, Pt, number];
 interface Blob { x: number; y: number; n: number; fill: number }
 
@@ -37,6 +39,8 @@ class PlayerBall {
   private sweep = 0;
   private area: { x: number; y: number; s: number } | null = null;
   private prev: Uint8ClampedArray | null = null;
+  /** How much ball colour each zone shows without the ball in it (floor, clothes, skin). */
+  private empty: (number | null)[] = [];
   private det = makeCanvas(DET, false);
   private grid = makeCanvas(GRID);
   private swatch = makeCanvas(8);
@@ -56,7 +60,7 @@ class PlayerBall {
   }
 
   /** Everything here is in source pixels. */
-  find(src: CanvasImageSource, p: Pt[], t: number, detect: DetectFn | null): Ball | null {
+  find(src: CanvasImageSource, p: Pt[], t: number, detect: DetectFn | null, zones: Zone[] = []): Ball | null {
     const H = this.size, at = this.predict(t);
     const blobs = this.moving(src, p);
     let ball: Ball | null = null;
@@ -73,6 +77,7 @@ class PlayerBall {
       if (ball && ball.score > 0.3) this.learn(src, ball);
     }
     ball ??= this.pick(blobs, at) ?? this.resting(src, t);
+    ball = this.inZone(p, zones, ball);
     if (ball) {
       const dt = t - this.lastT;
       this.vel = this.last && dt > 0 && dt < 150 ? { x: (ball.x - this.last.x) / dt, y: (ball.y - this.last.y) / dt } : { x: 0, y: 0 };
@@ -153,6 +158,40 @@ class PlayerBall {
     return components(mask).map((o) => ({ ...o, x: x0 + (o.x + 0.5) * k, y: y0 + (o.y + 0.5) * k, n: o.n * k * k }));
   }
 
+  /**
+   * Looks inside each target square for the ball's colour, moving or not. This catches the frames that
+   * matter most when the ball is too blurred, or half hidden by a hand, for the other checks.
+   */
+  private inZone(p: Pt[], zones: Zone[], known: Ball | null): Ball | null {
+    const d = this.prev, a = this.area, H = this.size, c = this.color;
+    if (!d || !a || this.learned < 3) return known;
+    if (this.empty.length !== zones.length) this.empty = zones.map(() => null);
+    const k = a.s / GRID, x0 = a.x - a.s / 2, y0 = a.y - a.s / 2, limbs = this.limbs(p), full = Math.PI * (this.r * H) ** 2 / (k * k);
+    let best: Ball | null = null, top = 0.45;
+    zones.forEach((z, i) => {
+      let n = 0, sx = 0, sy = 0;
+      const X0 = Math.max(0, Math.floor((z.x - z.w - x0) / k)), X1 = Math.min(GRID - 1, Math.ceil((z.x + z.w - x0) / k));
+      const Y0 = Math.max(0, Math.floor((z.y - z.h - y0) / k)), Y1 = Math.min(GRID - 1, Math.ceil((z.y + z.h - y0) / k));
+      for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+        const j = (y * GRID + x) * 4, l = d[j] + d[j + 1] + d[j + 2];
+        if (l < 60 || l < c.lum * 0.4 || l > c.lum * 1.9 || Math.hypot(d[j] / l - c.r, d[j + 1] / l - c.g) > 0.06) continue;
+        const q = { x: x0 + (x + 0.5) * k, y: y0 + (y + 0.5) * k };
+        if (limbs.some(([a1, b1, w]) => segDist(q, a1, b1) < w)) continue;
+        n++; sx += q.x; sy += q.y;
+      }
+      const base = this.empty[i];
+      if (known) {
+        // The ball is somewhere else, so whatever is here is background.
+        if (Math.max(Math.abs(known.x - z.x) - z.w, Math.abs(known.y - z.y) - z.h) > known.r * 1.3) this.empty[i] = base === null ? n : base + (n - base) * 0.15;
+        return;
+      }
+      if (base === null) return;
+      const part = (n - base) / full;
+      if (part > top) { top = part; best = { x: sx / n, y: sy / n, r: this.r * H, score: 0.28 }; }
+    });
+    return known ?? best;
+  }
+
   /** Skin can look like a basketball, so arms, legs and head are left out. */
   private limbs(p: Pt[]): Seg[] {
     const H = this.size, out: Seg[] = [[p[L.nose], p[L.nose], 0.09 * H]];
@@ -214,7 +253,8 @@ export class BallFinder {
   constructor(private count = 1) {}
 
   /** `poses` and the result use 0..1 frame coordinates (ball radius relative to the longer side). */
-  find(src: CanvasImageSource, w: number, h: number, poses: Pt[][], t: number, detect: DetectFn | null): Ball[] {
+  find(src: CanvasImageSource, w: number, h: number, poses: Pt[][], t: number, detect: DetectFn | null, zones: Zone[] = []): Ball[] {
+    const zs = zones.map((z) => ({ x: z.x * w, y: z.y * h, w: z.w * w, h: z.h * h }));
     const px = poses.filter((p) => torsoVisible(p)).map((p) => p.map((q) => ({ x: q.x * w, y: q.y * h, v: q.v })));
     const free = new Set(this.players), pairs: [PlayerBall, Pt[]][] = [];
     for (const p of px) {
@@ -229,7 +269,7 @@ export class BallFinder {
     this.turn++;
     const out: Ball[] = [];
     pairs.forEach(([who, p], i) => {
-      const b = who.find(src, p, t, i === this.turn % pairs.length ? detect : null);
+      const b = who.find(src, p, t, i === this.turn % pairs.length ? detect : null, pairs.length < 2 ? zs : zs.filter((z) => pairs.every(([o]) => o === who || Math.abs(o.hip.x - z.x) > Math.abs(who.hip.x - z.x))));
       if (b) out.push({ x: b.x / w, y: b.y / h, r: b.r / Math.max(w, h), score: b.score });
     });
     return out;

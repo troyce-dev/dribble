@@ -4,9 +4,9 @@ import { SkillDrill } from '../src/drills/skill';
 import { HeadToHeadDrill } from '../src/drills/h2h';
 import { ProDrill } from '../src/drills/pro';
 import { ShootingDrill } from '../src/drills/shooting';
-import { movesFor } from '../src/pro/moves';
+import { movesFor, project } from '../src/pro/moves';
 import { repGoal, stars } from '../src/drills/skill';
-import { SpotTracker } from '../src/analysis/spots';
+import { SpotTracker, crosses, zoneSize } from '../src/analysis/spots';
 import { components } from '../src/core/ball';
 
 const cfg = defaultSettings();
@@ -69,5 +69,23 @@ describe('Rep goals and scores', () => {
     t.repTimes = [0, 1000, 2000, 3000, 4000]; t.reps = 5; t.misses = 5;
     expect(t.speed(4000)).toBe(1); expect(t.speed(9000)).toBe(0);
     expect(t.accuracy).toBe(50); expect(t.consistency).toBe(100);
+  });
+});
+
+describe('Target zones', () => {
+  it('never overlap, at any size or angle used', () => {
+    for (const m of [...movesFor('adult'), ...movesFor('mini')]) for (const yaw of [0, 0.4, 0.9]) for (const size of [0.85, 1, 1.5]) {
+      const [w, h] = zoneSize(m, yaw, size), q = m.spots.map((s) => project(s, yaw));
+      for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
+        const dx = Math.abs(q[a].x - q[b].x), dy = Math.abs(q[a].y - q[b].y);
+        if (Math.max(dx, dy) >= 0.14) expect(dx >= 2 * w || dy >= 2 * h, `${m.id} ${yaw} ${size}`).toBe(true);
+      }
+    }
+  });
+  it('catches a ball that crosses a zone between two frames', () => {
+    const z = { w: 10, h: 10 }, p = { x: 0, y: 0 };
+    expect(crosses(p, { x: -50, y: 0 }, { x: 50, y: 5 }, z)).toBe(true);
+    expect(crosses(p, { x: 9, y: 9 }, { x: 9, y: 9 }, z)).toBe(true); // corners count
+    expect(crosses(p, { x: -50, y: 20 }, { x: 50, y: 20 }, z)).toBe(false);
   });
 });

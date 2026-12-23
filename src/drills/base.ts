@@ -1,4 +1,5 @@
 import type { Facing } from '../core/camera';
+import type { Zone } from '../core/ball';
 import type { Frame, Pt, SessionSummary, StatLine } from '../core/types';
 import { store, type Settings } from '../core/storage';
 import { ease } from '../core/kids';
@@ -54,6 +55,8 @@ export abstract class Drill {
       durationSec: Math.round(this.elapsed), score: Math.round(this.score), stats: this.stats(), metrics: this.metrics(),
     };
   }
+  /** Places on screen where the ball matters right now; the tracker looks there extra carefully. */
+  zones(): Zone[] { return []; }
   simHint(): SimHint | null { return null; }
   onTap(_p: Pt, _f: Frame | null): boolean { return false; }
   buttons(): ActionButton[] { return []; }
@@ -67,6 +70,7 @@ export function fmtTime(sec: number) {
 }
 
 export const RING_GREEN = '#39FF6A';
+export const BALL_YELLOW = '#FFE81A';
 
 /**
  * The app's target marker: a thick, open green ring. A dark edge on both sides keeps it
@@ -84,7 +88,18 @@ export function openRing(g: CanvasRenderingContext2D, p: Pt, r: number, o: { col
   g.restore();
 }
 
-/** Follows the ball with a glowing ring and a fading trail, so the player can see it is being tracked. */
+/** Skill Challenge zone: an open green square that fills when the ball is inside it. */
+export function openSquare(g: CanvasRenderingContext2D, p: Pt, r: { w: number; h: number }, o: { color?: string; lw?: number; fill?: number } = {}) {
+  const lw = o.lw ?? Math.max(6, r.h * 0.17), color = o.color ?? RING_GREEN;
+  const path = () => { g.beginPath(); g.roundRect(p.x - r.w, p.y - r.h, r.w * 2, r.h * 2, Math.min(r.w, r.h) * 0.22); };
+  g.save();
+  if (o.fill) { const a = g.globalAlpha; g.globalAlpha = a * o.fill; g.fillStyle = color; path(); g.fill(); g.globalAlpha = a; }
+  g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = lw + 5; path(); g.stroke();
+  g.strokeStyle = color; g.lineWidth = lw; path(); g.stroke();
+  g.restore();
+}
+
+/** Follows the ball with a bold outline and a fading trail, so the player can see it is being tracked. */
 export class BallHalo {
   private trail: { x: number; y: number; r: number; t: number }[] = [];
   draw(g: CanvasRenderingContext2D, b: { x: number; y: number; r: number } | null, t: number) {
@@ -101,14 +116,14 @@ export class BallHalo {
     g.lineCap = 'round';
     for (let i = 1; i < this.trail.length; i++) {
       const a = this.trail[i - 1], q = this.trail[i], k = 1 - (t - q.t) / 380;
-      g.globalAlpha = 0.55 * k; g.strokeStyle = RING_GREEN; g.lineWidth = Math.max(2, q.r * 1.5 * k);
+      g.globalAlpha = 0.4 * k; g.strokeStyle = BALL_YELLOW; g.lineWidth = Math.max(2, q.r * 1.5 * k);
       g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(q.x, q.y); g.stroke();
     }
     g.globalAlpha = 1 - (t - now.t) / 380;
-    g.strokeStyle = '#2FD3FF'; g.lineWidth = Math.max(3, now.r * 0.16);
-    g.beginPath(); g.arc(now.x, now.y, now.r * 1.4, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = '#fff'; g.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { const a = t / 400 + (i * Math.PI * 2) / 3; g.beginPath(); g.arc(now.x, now.y, now.r * 1.4 + 6, a, a + 0.9); g.stroke(); }
+    g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = Math.max(8, now.r * 0.34);
+    g.beginPath(); g.arc(now.x, now.y, now.r * 1.15, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = BALL_YELLOW; g.lineWidth = Math.max(5, now.r * 0.22);
+    g.beginPath(); g.arc(now.x, now.y, now.r * 1.15, 0, Math.PI * 2); g.stroke();
     g.restore();
   }
 }

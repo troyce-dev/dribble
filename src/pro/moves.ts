@@ -1,6 +1,6 @@
 /**
  * The five Skill Challenge moves. Each one is described once, in 3-D body space, and that
- * single description drives the on-screen rings, the demonstration player and Demo Mode.
+ * single description drives the on-screen squares, the demonstration player and Demo Mode.
  *
  * Body space (units: body heights): x = toward the ball-hand side, y = up from the floor,
  * z = forward (the way the athlete's chest points).
@@ -21,8 +21,6 @@ export interface Move {
   stand: string;
   /** One short line for kids, also read aloud. */
   easy: string;
-  /** Largest ring size that keeps this move's rings apart. */
-  maxSize?: number;
   /** Demo viewing angle in degrees (0 = facing the camera). */
   yaw: number;
   /** True when the ball ends in the other hand, so the next rep starts from that side. */
@@ -67,14 +65,14 @@ export const MOVES: Move[] = [
   {
     id: 'crossover', name: 'Crossover', icon: '↔️', blurb: 'Snap the ball low across your body to the other hand.',
     stand: 'Face the camera, feet wide.', easy: 'Bounce the ball across to your other hand.', yaw: 0, alternates: true,
-    spots: [v(0.25, 0.3, 0.1), v(0, 0.08, 0.16), v(-0.25, 0.3, 0.1)], steps: ['Ball outside your knee', 'Low bounce in the middle', 'Catch it outside the other knee'],
+    spots: [v(0.25, 0.26, 0.1), v(0, 0.08, 0.16), v(-0.25, 0.26, 0.1)], steps: ['Ball outside your knee', 'Low bounce in the middle', 'Catch it outside the other knee'],
     period: 0.95, crouch: 0.55, pitch: 0.3, feet: wide,
     ball: (u) => { const b = bounce(u, 0.06); return { ...b, z: b.z + 0.1 }; },
   },
   {
     id: 'legs', name: 'Between the Legs', icon: '🦵', blurb: 'Split your feet and bounce it through the gap.',
     stand: 'Face the camera with one foot well in front of the other.', easy: 'Big step. Bounce the ball between your feet.', yaw: 0, alternates: true, split: true,
-    spots: [v(0.25, 0.3), v(0, 0.08), v(-0.25, 0.3)], steps: ['Ball outside your hip', 'Bounce it between your feet', 'Catch it on the other side'],
+    spots: [v(0.25, 0.27), v(0, 0.08), v(-0.25, 0.27)], steps: ['Ball outside your hip', 'Bounce it between your feet', 'Catch it on the other side'],
     period: 1.05, crouch: 0.6, pitch: 0.3,
     feet: (lead) => ({ l: v(0.17, lead > 0 ? -0.02 : 0.06, 0.17 * lead), r: v(-0.17, lead > 0 ? 0.06 : -0.02, -0.17 * lead) }),
     ball: (u) => bounce(u, 0),
@@ -98,7 +96,7 @@ export const MOVES: Move[] = [
 /** A plain dribble, for the youngest players. */
 export const POUND: Move = {
   id: 'pound', name: 'Simple Dribble', icon: '⛹️', blurb: 'Push the ball down, let it bounce back up.',
-  stand: 'Face the camera, knees bent.', easy: 'Push the ball down to the floor. Use one hand.', yaw: 0, alternates: false, maxSize: 1.1,
+  stand: 'Face the camera, knees bent.', easy: 'Push the ball down to the floor. Use one hand.', yaw: 0, alternates: false,
   spots: [v(0.28, 0.44, 0.08), v(0.28, 0.25, 0.08), v(0.28, 0.06, 0.08)], steps: ['Ball by your hip', 'Push it down', 'Bounce it on the floor'],
   period: 0.85, crouch: 0.3, pitch: 0.15, feet: wide,
   ball: (u) => v(0.28, 0.06 + 0.4 * Math.abs(Math.cos(Math.PI * u)), 0.08),
